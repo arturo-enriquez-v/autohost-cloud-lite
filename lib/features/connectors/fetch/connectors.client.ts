@@ -3,7 +3,12 @@
 
 import { fetchWithAuth } from "@/lib/api/fetch-client";
 import { CLIENT_API_CONNECTOR_ENDPOINTS as EP } from "./constants";
-import type { ConnectorInput, ConnectorParamValues, ConnectorTestInput } from "../interfaces/connector";
+import type {
+  ConnectorInput,
+  ConnectorParamValues,
+  ConnectorTestInput,
+  ConnectorVariableInput,
+} from "../interfaces/connector";
 
 const json = (method: string, body: unknown): RequestInit => ({
   method,
@@ -38,4 +43,20 @@ export function fetchTestConnector(input: ConnectorTestInput): Promise<Response>
 
 export function fetchConnectorRuns(id: string, limit = 50): Promise<Response> {
   return fetchWithAuth(`${EP.RUNS(id)}?limit=${limit}`, { method: "GET" });
+}
+
+export function fetchConnectorVariables(projectId: string): Promise<Response> {
+  return fetchWithAuth(`${EP.VARIABLES}?project_id=${encodeURIComponent(projectId)}`, { method: "GET" });
+}
+
+export function fetchCreateConnectorVariable(input: ConnectorVariableInput): Promise<Response> {
+  return fetchWithAuth(EP.VARIABLES, json("POST", input));
+}
+
+export function fetchUpdateConnectorVariable(id: string, input: ConnectorVariableInput): Promise<Response> {
+  return fetchWithAuth(EP.VARIABLE(id), json("PUT", input));
+}
+
+export function fetchDeleteConnectorVariable(id: string): Promise<Response> {
+  return fetchWithAuth(EP.VARIABLE(id), { method: "DELETE" });
 }

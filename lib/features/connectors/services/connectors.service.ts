@@ -3,7 +3,11 @@
 
 import {
   fetchConnectorRuns,
+  fetchConnectorVariables,
   fetchConnectors,
+  fetchCreateConnectorVariable,
+  fetchDeleteConnectorVariable,
+  fetchUpdateConnectorVariable,
   fetchCreateConnector,
   fetchDeleteConnector,
   fetchRunConnector,
@@ -17,6 +21,8 @@ import type {
   ConnectorResult,
   ConnectorRun,
   ConnectorTestInput,
+  ConnectorVariable,
+  ConnectorVariableInput,
 } from "../interfaces/connector";
 
 async function errorMessage(res: Response, fallback: string) {
@@ -57,5 +63,22 @@ export const ConnectorsService = {
 
   async runs(id: string): Promise<ConnectorRun[]> {
     return (await expect<ConnectorRun[] | null>(await fetchConnectorRuns(id), "Failed to load runs")) ?? [];
+  },
+
+  async variables(projectId: string): Promise<ConnectorVariable[]> {
+    return (await expect<ConnectorVariable[] | null>(await fetchConnectorVariables(projectId), "Failed to load variables")) ?? [];
+  },
+
+  async createVariable(input: ConnectorVariableInput): Promise<ConnectorVariable> {
+    return expect(await fetchCreateConnectorVariable(input), "Failed to create variable");
+  },
+
+  async updateVariable(id: string, input: ConnectorVariableInput): Promise<ConnectorVariable> {
+    return expect(await fetchUpdateConnectorVariable(id, input), "Failed to update variable");
+  },
+
+  async removeVariable(id: string): Promise<void> {
+    const res = await fetchDeleteConnectorVariable(id);
+    if (!res.ok) throw new Error(await errorMessage(res, "Failed to delete variable"));
   },
 };

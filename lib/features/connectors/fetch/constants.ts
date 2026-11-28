@@ -7,6 +7,8 @@ export const CLIENT_API_CONNECTOR_ENDPOINTS = {
   DETAIL: (id: string) => `/api/connectors/${encodeURIComponent(id)}`,
   RUN: (id: string) => `/api/connectors/${encodeURIComponent(id)}/run`,
   RUNS: (id: string) => `/api/connectors/${encodeURIComponent(id)}/runs`,
+  VARIABLES: "/api/connector-variables",
+  VARIABLE: (id: string) => `/api/connector-variables/${encodeURIComponent(id)}`,
 } as const;
 
 export const API_CONNECTOR_ENDPOINTS = {
@@ -15,4 +17,6 @@ export const API_CONNECTOR_ENDPOINTS = {
   DETAIL: (id: string) => `/v1/connectors/${encodeURIComponent(id)}`,
   RUN: (id: string) => `/v1/connectors/${encodeURIComponent(id)}/run`,
   RUNS: (id: string) => `/v1/connectors/${encodeURIComponent(id)}/runs`,
+  VARIABLES: "/v1/connector-variables",
+  VARIABLE: (id: string) => `/v1/connector-variables/${encodeURIComponent(id)}`,
 } as const;

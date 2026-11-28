@@ -47,6 +47,23 @@ export function listConnectorRunsBackend(id: string, accessToken: string, limit?
   return backendFetch(EP.RUNS(id) + qs, { method: "GET" }, accessToken);
 }
 
+export function listConnectorVariablesBackend(accessToken: string, projectId?: string | null) {
+  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+  return backendFetch(EP.VARIABLES + qs, { method: "GET" }, accessToken);
+}
+
+export function createConnectorVariableBackend(body: unknown, accessToken: string) {
+  return backendFetch(EP.VARIABLES, json("POST", body), accessToken);
+}
+
+export function updateConnectorVariableBackend(id: string, body: unknown, accessToken: string) {
+  return backendFetch(EP.VARIABLE(id), json("PUT", body), accessToken);
+}
+
+export function deleteConnectorVariableBackend(id: string, accessToken: string) {
+  return backendFetch(EP.VARIABLE(id), { method: "DELETE" }, accessToken);
+}
+
 /**
  * Runs a backend call with the session token and forwards the answer: the JSON body and status on success
  * (204 without body), {"error": "..."} with the backend status on failure. Results are not cached: they

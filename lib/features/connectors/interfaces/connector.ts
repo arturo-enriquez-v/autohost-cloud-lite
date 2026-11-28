@@ -47,6 +47,8 @@ export interface ConnectorDefinition {
   project_id: string;
   name: string;
   description: string;
+  /** Folder in the panel; "/" separates levels ("Cloudflare/DNS"), "" is the top. Missing from older APIs. */
+  folder?: string;
   kind: ConnectorKind;
   method: ConnectorMethod;
   url: string;
@@ -125,4 +127,30 @@ export function canManageConnector(c: Connector): boolean {
 /** Methods that change data: their action connectors ask for confirmation before running. */
 export function isDestructiveMethod(m: ConnectorMethod): boolean {
   return m === "DELETE" || m === "PUT" || m === "PATCH" || m === "POST";
+}
+
+/** A value shared by a project's connectors, used as {{vars.NAME}} (GET /v1/connector-variables). */
+export interface ConnectorVariable {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  /** Secret: stored encrypted, never returned (value is ""), only sent to allowed_origins. */
+  secret: boolean;
+  value: string;
+  has_value: boolean;
+  allowed_origins: string[];
+  created_by?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Body of create/update. value: omitted keeps the stored one (update). */
+export interface ConnectorVariableInput {
+  project_id: string;
+  name: string;
+  description: string;
+  secret: boolean;
+  value?: string;
+  allowed_origins: string[];
 }

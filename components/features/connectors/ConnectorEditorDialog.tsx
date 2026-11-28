@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { ConnectorsService } from "@/lib/features/connectors/services/connectors.service"
+import { useConnectorVariables } from "@/lib/features/connectors/hooks/useConnectorVariables"
 import {
   applyMapping,
   placeholdersIn,
@@ -37,6 +38,14 @@ import type { Project } from "@/lib/types"
 import { ConnectorResultView, RawBody, ResultStatus } from "./ConnectorResultView"
 import { JsonPathPicker } from "./JsonPathPicker"
 import { defaultParamValues, ParamInputs, toParamValues } from "./ParamInputs"
+import { CopyRef } from "./ConnectorVariablesDialog"
+
+/** {{vars.NAME}} used in a text. */
+function variablesIn(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(/\{\{\s*vars\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)) out.add(m[1])
+  return [...out]
+}
 
 const METHODS: ConnectorMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]
 const textareaClass =
@@ -49,6 +58,7 @@ function emptyDefinition(projectId: string): ConnectorDefinition {
     project_id: projectId,
     name: "",
     description: "",
+    folder: "",
     kind: "query",
     method: "GET",
     url: "",
@@ -68,6 +78,7 @@ function fromConnector(c: Connector): ConnectorDefinition {
     project_id: c.project_id,
     name: c.name,
     description: c.description ?? "",
+    folder: c.folder ?? "",
     kind: c.kind,
     method: c.method,
     url: c.url,
@@ -96,10 +107,12 @@ interface EditorProps {
   projects: Project[]
   /** Fixed project (project page). */
   projectId?: string
+  /** Existing folders, suggested in the folder field. */
+  folders?: string[]
   onSave: (input: ConnectorInput, id?: string) => Promise<unknown>
 }
 
-export function ConnectorEditorDialog({ open, onOpenChange, connector, projects, projectId, onSave }: EditorProps) {
+export function ConnectorEditorDialog({ open, onOpenChange, connector, projects, projectId, folders = [], onSave }: EditorProps) {
   const editing = !!connector
   const [def, setDef] = useState<ConnectorDefinition>(() => emptyDefinition(projectId ?? ""))
   const [secretMode, setSecretMode] = useState<SecretMode>("replace")
@@ -138,6 +151,14 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
     [def.url, def.body, def.headers]
   )
   const undeclared = usedPlaceholders.filter((n) => !def.params.some((p) => p.name === n))
+  // The project's variables, to list them and spot unknown ones (needs connectors:manage, as editing does).
+  const { variables } = useConnectorVariables(open && def.project_id ? def.project_id : undefined)
+  const usedVariables = useMemo(
+    () => variablesIn([def.url, def.body, ...def.headers.map((h) => h.value)].join("\n")),
+    [def.url, def.body, def.headers]
+  )
+  const unknownVariables = usedVariables.filter((n) => !variables.some((v) => v.name === n))
+  const baseVariable = /^\{\{\s*vars\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/.test(def.url.trim())
 
   const buildInput = (): ConnectorInput => {
     const input: ConnectorInput = { ...def }
@@ -261,9 +282,27 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                   )}
                 </div>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="conn-desc">Description</Label>
-                <Input id="conn-desc" value={def.description} maxLength={500} onChange={(e) => patch({ description: e.target.value })} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="conn-desc">Description</Label>
+                  <Input id="conn-desc" value={def.description} maxLength={500} onChange={(e) => patch({ description: e.target.value })} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="conn-folder">Folder</Label>
+                  <Input
+                    id="conn-folder"
+                    list="conn-folders"
+                    value={def.folder ?? ""}
+                    maxLength={200}
+                    placeholder="Cloudflare/DNS"
+                    onChange={(e) => patch({ folder: e.target.value })}
+                  />
+                  <datalist id="conn-folders">
+                    {folders.map((f) => (
+                      <option key={f} value={f} />
+                    ))}
+                  </datalist>
+                </div>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
@@ -311,9 +350,32 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Use <code>{"{{param}}"}</code> in the path or query; the host is fixed. Private addresses are
-                  blocked unless the server allows them.
+                  Use <code>{"{{param}}"}</code> or <code>{"{{vars.NAME}}"}</code> in the path or query; the host is
+                  fixed, unless the URL starts with a variable holding a base URL. Private addresses are blocked
+                  unless the server allows them.
                 </p>
+                {variables.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                    <span>Variables:</span>
+                    {variables.map((v) => (
+                      <span key={v.id} title={v.secret ? `Secret, only for ${v.allowed_origins.join(", ")}` : v.value}>
+                        <CopyRef name={v.name} />
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {unknownVariables.length > 0 && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    Not defined in this project: {unknownVariables.map((n) => `{{vars.${n}}}`).join(", ")}. Add them in
+                    Variables.
+                  </p>
+                )}
+                {baseVariable && def.auth.type !== "none" && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    A URL that starts with a variable cannot use the connector&apos;s own credentials: set Auth to none
+                    and send the token from a secret variable (e.g. a header <code>{"Authorization: Bearer {{vars.TOKEN}}"}</code>).
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
