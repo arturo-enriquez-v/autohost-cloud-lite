@@ -12,6 +12,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Paperclip,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -29,7 +30,15 @@ import { useAssistantUI, type AssistantNotice } from "@/lib/context/assistant-co
 import { useAssistantStatus } from "@/lib/features/assistant/hooks/useAssistantStatus"
 import { useAssistantChat, type ChatItem } from "@/lib/features/assistant/hooks/useAssistantChat"
 import type { AssistantCallInfo, AssistantEffect } from "@/lib/features/assistant/interfaces/assistant"
+import {
+  attachmentKey,
+  attachmentLabel,
+  attachmentTitle,
+  rememberAttachment,
+  type AssistantAttachment,
+} from "@/lib/features/assistant/attachments"
 import { Markdown } from "./Markdown"
+import { AttachmentIcon, ContextPicker, type ContextPickerHandle } from "./ContextPicker"
 
 const PREFS_KEY = "autohost.assistant.prefs"
 const SIZE_KEY = "autohost.assistant.size"
@@ -64,6 +73,33 @@ function useIsDesktop() {
 function previewOf(text: string): string {
   const plain = text.replace(/[*`#|>_-]+/g, " ").replace(/\s+/g, " ").trim()
   return plain.length > 140 ? plain.slice(0, 140) + "…" : plain
+}
+
+/** The "/" being typed right before the caret (at the start or after a space), and the text after it. */
+type SlashToken = { start: number; end: number; query: string }
+
+function slashTokenAt(value: string, caret: number): SlashToken | null {
+  const m = /(^|\s)\/([^\s/]*)$/.exec(value.slice(0, caret))
+  if (!m) return null
+  const start = m.index + m[1].length
+  return { start, end: caret, query: m[2] }
+}
+
+function AttachmentChip({ a, onRemove }: { a: AssistantAttachment; onRemove?: () => void }) {
+  return (
+    <span
+      className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 font-mono text-[11px]"
+      title={attachmentTitle(a)}
+    >
+      <AttachmentIcon a={a} className="h-3 w-3" />
+      <span className="truncate">{attachmentLabel(a)}</span>
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="shrink-0 rounded hover:bg-muted" aria-label="Remove">
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </span>
+  )
 }
 
 function EffectBadge({ effect }: { effect: AssistantEffect }) {
@@ -173,6 +209,12 @@ export function AssistantPanel() {
   const [model, setModel] = useState<string | undefined>(undefined)
   const [readOnly, setReadOnly] = useState(false)
   const [input, setInput] = useState("")
+  const [attachments, setAttachments] = useState<AssistantAttachment[]>([])
+  const [slash, setSlash] = useState<SlashToken | null>(null)
+  // Esc closes the menu until that "/" is gone.
+  const [slashDismissed, setSlashDismissed] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const pickerRef = useRef<ContextPickerHandle>(null)
   const { items, pending, busy, send, decide, stop, reset } = useAssistantChat({ model, readOnly })
   const bottomRef = useRef<HTMLDivElement>(null)
   const desktop = useIsDesktop()
@@ -249,15 +291,67 @@ export function AssistantPanel() {
     [size]
   )
 
+  const trackSlash = useCallback((value: string, caret: number) => {
+    const token = slashTokenAt(value, caret)
+    setSlash(token)
+    if (!token) setSlashDismissed(false)
+  }, [])
+
+  // Replaces the "/query" being typed with replacement, keeping the caret right after it.
+  const replaceSlash = useCallback(
+    (replacement: string) => {
+      if (!slash) return
+      const value = input.slice(0, slash.start) + replacement + input.slice(slash.end)
+      const caret = slash.start + replacement.length
+      setInput(value)
+      trackSlash(value, caret)
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(caret, caret))
+    },
+    [input, slash, trackSlash]
+  )
+
+  const clearSlashQuery = useCallback(() => replaceSlash("/"), [replaceSlash])
+  const closePicker = useCallback(() => setSlashDismissed(true), [])
+  const pickAttachment = useCallback(
+    (a: AssistantAttachment) => {
+      setAttachments((prev) => (prev.some((p) => attachmentKey(p) === attachmentKey(a)) ? prev : [...prev, a]))
+      rememberAttachment(a)
+      replaceSlash("")
+    },
+    [replaceSlash]
+  )
+
+  // The paperclip button types a "/" at the caret, which opens the menu.
+  const openPicker = () => {
+    const el = textareaRef.current
+    const caret = el ? el.selectionStart : input.length
+    const before = input.slice(0, caret)
+    const insert = before === "" || /\s$/.test(before) ? "/" : " /"
+    const value = before + insert + input.slice(caret)
+    const pos = caret + insert.length
+    setInput(value)
+    setSlashDismissed(false)
+    trackSlash(value, pos)
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(pos, pos)
+    })
+  }
+
   if (!status?.enabled) return null
   const models = status.models
   const activeModel = model && models.includes(model) ? model : status.default_model
   const pendingIDs = new Set(pending.map((p) => p.id))
 
+  const pickerOpen = !!slash && !slashDismissed
+  const canSend = !!input.trim() || attachments.length > 0
+
   const submit = () => {
-    if (!input.trim() || busy) return
-    send(input)
+    if (!canSend || busy) return
+    send(input, attachments)
     setInput("")
+    setAttachments([])
+    setSlash(null)
   }
 
   if (!open) {
@@ -372,8 +466,15 @@ export function AssistantPanel() {
           switch (item.kind) {
             case "user":
               return (
-                <div key={item.id} className="ml-8 whitespace-pre-wrap rounded-lg bg-[#70AEFF]/15 px-3 py-2">
-                  {item.text}
+                <div key={item.id} className="ml-8 space-y-1.5 whitespace-pre-wrap rounded-lg bg-[#70AEFF]/15 px-3 py-2">
+                  {item.attachments && item.attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {item.attachments.map((a) => (
+                        <AttachmentChip key={attachmentKey(a)} a={a} />
+                      ))}
+                    </div>
+                  )}
+                  {item.text && <div>{item.text}</div>}
                 </div>
               )
             case "assistant":
@@ -405,19 +506,58 @@ export function AssistantPanel() {
         <div ref={bottomRef} />
       </div>
 
-      <div className="border-t p-2">
+      <div className="relative border-t p-2">
+        {pickerOpen && slash && (
+          <ContextPicker
+            ref={pickerRef}
+            query={slash.query}
+            onClearQuery={clearSlashQuery}
+            onPick={pickAttachment}
+            onClose={closePicker}
+          />
+        )}
+        {attachments.length > 0 && (
+          <div className="mb-1.5 flex flex-wrap gap-1">
+            {attachments.map((a) => (
+              <AttachmentChip
+                key={attachmentKey(a)}
+                a={a}
+                onRemove={() => setAttachments((prev) => prev.filter((p) => attachmentKey(p) !== attachmentKey(a)))}
+              />
+            ))}
+          </div>
+        )}
         <div className="flex items-end gap-2">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-10 w-8 shrink-0"
+            title="Attach a file, folder or connector (type /)"
+            onClick={openPicker}
+          >
+            <Paperclip className="h-4 w-4" />
+          </Button>
           <textarea
+            ref={textareaRef}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value)
+              trackSlash(e.target.value, e.target.selectionStart)
+            }}
+            onSelect={(e) => trackSlash(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onBlur={() => setSlashDismissed(true)}
+            onFocus={() => setSlashDismissed(false)}
             onKeyDown={(e) => {
+              if (pickerOpen && pickerRef.current?.handleKey(e)) return
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()
                 submit()
               }
             }}
             rows={2}
-            placeholder={pending.length > 0 ? "Writing a new message rejects the pending changes" : "Ask something…"}
+            placeholder={
+              pending.length > 0 ? "Writing a new message rejects the pending changes" : "Ask something… (/ to attach a file or connector)"
+            }
             className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
           />
           {busy ? (
@@ -425,7 +565,7 @@ export function AssistantPanel() {
               <Square className="h-4 w-4" />
             </Button>
           ) : (
-            <Button size="icon" title="Send" disabled={!input.trim()} onClick={submit}>
+            <Button size="icon" title="Send" disabled={!canSend} onClick={submit}>
               <Send className="h-4 w-4" />
             </Button>
           )}

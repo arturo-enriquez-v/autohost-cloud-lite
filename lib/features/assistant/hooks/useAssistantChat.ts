@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AssistantService } from "../services/assistant.service"
+import { withAttachments, type AssistantAttachment } from "../attachments"
 import type {
   AssistantCallInfo,
   AssistantEvent,
@@ -14,7 +15,7 @@ import type {
 
 /** What the chat shows, built from the turn's events. */
 export type ChatItem =
-  | { kind: "user"; id: string; text: string }
+  | { kind: "user"; id: string; text: string; attachments?: AssistantAttachment[] }
   | { kind: "assistant"; id: string; text: string; reasoning: string }
   | { kind: "tool"; id: string; call: AssistantCallInfo; result?: AssistantToolResult }
   | { kind: "error"; id: string; text: string }
@@ -130,14 +131,16 @@ export function useAssistantChat(options: { model?: string; readOnly: boolean })
   )
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, attachments: AssistantAttachment[] = []) => {
       const trimmed = text.trim()
-      if (!trimmed || busy) return
+      if ((!trimmed && attachments.length === 0) || busy) return
       const s = stateRef.current
       // A new message drops calls still waiting for approval: they never run.
       const base = s.pending.length > 0 ? s.messages.slice(0, -1) : s.messages
-      const history: AssistantMessage[] = [...base, { role: "user", content: trimmed }]
-      const next: Stored = { messages: history, items: [...s.items, { kind: "user", id: newID(), text: trimmed }], pending: [] }
+      // The model gets the attachments as text with their IDs; the chat shows them as chips.
+      const history: AssistantMessage[] = [...base, { role: "user", content: withAttachments(trimmed, attachments) }]
+      const item: ChatItem = { kind: "user", id: newID(), text: trimmed, ...(attachments.length ? { attachments } : {}) }
+      const next: Stored = { messages: history, items: [...s.items, item], pending: [] }
       stateRef.current = next
       setState(next)
       run(history)
