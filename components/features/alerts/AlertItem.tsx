@@ -9,6 +9,7 @@ const ALERT_LABELS: Record<AlertEventType, string> = {
   cpu: "High CPU",
   ram: "High RAM",
   disk: "Low Disk",
+  backup: "Backup Failed",
 };
 
 const ALERT_VARIANTS: Record<AlertEventType, "destructive" | "default" | "secondary"> = {
@@ -16,6 +17,7 @@ const ALERT_VARIANTS: Record<AlertEventType, "destructive" | "default" | "second
   cpu: "default",
   ram: "default",
   disk: "default",
+  backup: "destructive",
 };
 
 function formatRelative(iso: string): string {
@@ -47,7 +49,7 @@ export function AlertItem({ event }: { event: AlertEvent }) {
           <div className="flex items-center gap-2">
             <Badge
               variant={ALERT_VARIANTS[event.alert_type] ?? "secondary"}
-              className={event.alert_type !== "offline" ? "bg-warning text-black" : undefined}
+              className={ALERT_VARIANTS[event.alert_type] === "destructive" ? undefined : "bg-warning text-black"}
             >
               {ALERT_LABELS[event.alert_type] ?? event.alert_type}
             </Badge>

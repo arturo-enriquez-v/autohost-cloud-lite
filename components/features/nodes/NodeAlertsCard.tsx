@@ -173,7 +173,8 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
           Alerts
         </CardTitle>
         <CardDescription>
-          Receive Telegram notifications when metrics exceed thresholds or the node goes offline.
+          Receive Telegram notifications when metrics exceed thresholds, the node goes offline or a scheduled
+          backup of one of its containers fails.
         </CardDescription>
       </CardHeader>
       <CardContent>

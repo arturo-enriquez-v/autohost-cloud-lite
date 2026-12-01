@@ -80,7 +80,7 @@ export function NotificationBell() {
       title: a.message || `Alert: ${a.alert_type}`,
       subtitle: a.node_name ? `Node: ${a.node_name}` : undefined,
       badgeText: a.alert_type.toUpperCase(),
-      severity: a.alert_type === "offline" || a.alert_type === "disk" ? "critical" : "warning",
+      severity: a.alert_type === "offline" || a.alert_type === "disk" || a.alert_type === "backup" ? "critical" : "warning",
       date: a.created_at,
     }))
 
