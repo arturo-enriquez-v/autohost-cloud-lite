@@ -15,6 +15,10 @@ export function categoryLabel(cat: string) {
     development: "Development",
     network: "Network",
     dashboard: "Dashboard",
+    automation: "Automation",
+    finance: "Finance",
+    ai: "AI",
+    analytics: "Analytics",
   };
   return map[cat] ?? cat;
 }
