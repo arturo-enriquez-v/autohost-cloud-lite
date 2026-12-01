@@ -14,6 +14,10 @@ export interface BackupConfig {
   pg_user?: string;
   storage_credential_id?: string;
   enabled: boolean;
+  /** When the next scheduled backup runs (UTC); absent while disabled. */
+  next_run_at?: string;
+  /** When a scheduled backup last started. */
+  last_run_at?: string;
 }
 
 export interface BackupRecord {

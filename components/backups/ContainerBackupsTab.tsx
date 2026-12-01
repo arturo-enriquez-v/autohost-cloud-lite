@@ -24,6 +24,7 @@ export function ContainerBackupsTab({
   detectedVolumes = EMPTY_VOLUMES,
 }: Props) {
   const {
+    config,
     loading,
     saving,
     runningBackup,
@@ -92,6 +93,8 @@ export function ContainerBackupsTab({
       {/* Configuration & Schedule Panel */}
       <BackupConfigPanel
         enabled={enabled}
+        nextRunAt={config?.enabled ? config.next_run_at : undefined}
+        lastRunAt={config?.last_run_at}
         containerName={containerName}
         backupMethod={backupMethod}
         setBackupMethod={setBackupMethod}

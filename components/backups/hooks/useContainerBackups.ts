@@ -284,7 +284,8 @@ export function useContainerBackups({
         );
       } else {
         setEnabled(!nextEnabled);
-        toast.error("Failed to update backup status.");
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || "Failed to update backup status.");
       }
     } catch {
       setEnabled(!nextEnabled);

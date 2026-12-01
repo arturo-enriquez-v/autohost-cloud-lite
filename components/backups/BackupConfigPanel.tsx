@@ -7,6 +7,10 @@ import type { StorageDestination, ReplicaNodeOption } from "./hooks/useContainer
 
 interface BackupConfigPanelProps {
   enabled: boolean;
+  /** When the next scheduled backup runs (ISO, from the API). */
+  nextRunAt?: string;
+  /** When a scheduled backup last started. */
+  lastRunAt?: string;
   containerName: string;
   backupMethod: "volume" | "pg_dump";
   setBackupMethod: (method: "volume" | "pg_dump") => void;
@@ -44,6 +48,8 @@ interface BackupConfigPanelProps {
 
 export function BackupConfigPanel({
   enabled,
+  nextRunAt,
+  lastRunAt,
   containerName,
   backupMethod,
   setBackupMethod,
@@ -88,6 +94,14 @@ export function BackupConfigPanel({
         {!enabled && (
           <span className="text-xs text-slate-400 bg-slate-950 px-2.5 py-1 rounded-md border border-slate-800 font-medium">
             Automated Schedule Inactive
+          </span>
+        )}
+        {enabled && nextRunAt && (
+          <span
+            className="text-xs text-emerald-300 bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-900 font-medium"
+            title={lastRunAt ? `Last scheduled run: ${new Date(lastRunAt).toLocaleString()}` : undefined}
+          >
+            Next backup: {new Date(nextRunAt).toLocaleString()}
           </span>
         )}
       </div>
