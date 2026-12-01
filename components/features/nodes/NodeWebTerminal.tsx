@@ -210,16 +210,18 @@ export function NodeWebTerminal({ nodeId, nodeName, ipVpn }: NodeWebTerminalProp
         credentials: "include",
       })
       if (!res.ok) {
-        throw new Error("Could not authorize terminal session")
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || "Could not authorize terminal session")
       }
-      const { token, api_url } = await res.json()
+      // A single-use ticket (30 s): the session token never reaches the browser or the URL.
+      const { ticket, api_url } = await res.json()
 
       const wsBase = terminalWebSocketBase(window.location, api_url)
 
       const cols = 120
       const rows = 34
-      const wsUrl = `${wsBase}/v1/nodes/${nodeId}/terminal?token=${encodeURIComponent(token)}&cols=${cols}&rows=${rows}`
-      console.log(`[Terminal] Connecting to WebSocket: ${wsUrl}`)
+      const wsUrl = `${wsBase}/v1/nodes/${nodeId}/terminal?ticket=${encodeURIComponent(ticket)}&cols=${cols}&rows=${rows}`
+      console.log(`[Terminal] Connecting to WebSocket: ${wsBase}/v1/nodes/${nodeId}/terminal`)
 
       const ws = new WebSocket(wsUrl)
       wsRef.current = ws
