@@ -13,9 +13,8 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export function listConnectorsBackend(accessToken: string, projectId?: string | null) {
-  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
-  return backendFetch(EP.LIST + qs, { method: "GET" }, accessToken);
+export function listConnectorsBackend(accessToken: string) {
+  return backendFetch(EP.LIST, { method: "GET" }, accessToken);
 }
 
 export function createConnectorBackend(body: unknown, accessToken: string) {
@@ -47,9 +46,8 @@ export function listConnectorRunsBackend(id: string, accessToken: string, limit?
   return backendFetch(EP.RUNS(id) + qs, { method: "GET" }, accessToken);
 }
 
-export function listConnectorVariablesBackend(accessToken: string, projectId?: string | null) {
-  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
-  return backendFetch(EP.VARIABLES + qs, { method: "GET" }, accessToken);
+export function listConnectorVariablesBackend(accessToken: string) {
+  return backendFetch(EP.VARIABLES, { method: "GET" }, accessToken);
 }
 
 export function createConnectorVariableBackend(body: unknown, accessToken: string) {
@@ -62,6 +60,26 @@ export function updateConnectorVariableBackend(id: string, body: unknown, access
 
 export function deleteConnectorVariableBackend(id: string, accessToken: string) {
   return backendFetch(EP.VARIABLE(id), { method: "DELETE" }, accessToken);
+}
+
+export function listConnectorGroupsBackend(accessToken: string) {
+  return backendFetch(EP.GROUPS, { method: "GET" }, accessToken);
+}
+
+export function createConnectorGroupBackend(body: unknown, accessToken: string) {
+  return backendFetch(EP.GROUPS, json("POST", body), accessToken);
+}
+
+export function getConnectorGroupBackend(id: string, accessToken: string) {
+  return backendFetch(EP.GROUP(id), { method: "GET" }, accessToken);
+}
+
+export function updateConnectorGroupBackend(id: string, body: unknown, accessToken: string) {
+  return backendFetch(EP.GROUP(id), json("PUT", body), accessToken);
+}
+
+export function deleteConnectorGroupBackend(id: string, accessToken: string) {
+  return backendFetch(EP.GROUP(id), { method: "DELETE" }, accessToken);
 }
 
 /**

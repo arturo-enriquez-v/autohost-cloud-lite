@@ -4,74 +4,41 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ChevronRight, Folder, FolderOpen, Loader2, Plug, Plus, Search, Variable } from "lucide-react"
+import { ChevronRight, FolderPlus, KeyRound, Layers, Loader2, Pencil, Plug, Plus, Search, Trash2, Variable } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useConnectors } from "@/lib/features/connectors/hooks/useConnectors"
-import { useProjects } from "@/lib/features/projects/hooks/useProjects"
-import type { Connector, ConnectorInput } from "@/lib/features/connectors/interfaces/connector"
+import { useConnectorGroups } from "@/lib/features/connectors/hooks/useConnectorGroups"
+import type { Connector, ConnectorGroup, ConnectorGroupInput, ConnectorInput } from "@/lib/features/connectors/interfaces/connector"
 import { ConnectorCard } from "./ConnectorCard"
 import { ConnectorEditorDialog } from "./ConnectorEditorDialog"
+import { ConnectorGroupDialog } from "./ConnectorGroupDialog"
 import { ConnectorVariablesDialog } from "./ConnectorVariablesDialog"
 
-const COLLAPSED_KEY = "autohost.connectors.collapsed-folders"
+const COLLAPSED_KEY = "autohost.connectors.collapsed-groups"
+// Collapse key of the connectors without a group.
+const UNGROUPED = "__ungrouped__"
 
-interface FolderNode {
-  name: string
-  path: string
-  connectors: Connector[]
-  children: FolderNode[]
-}
-
-/** Builds the folder tree; connectors keep the order they come in. */
-function buildTree(list: Connector[]): FolderNode {
-  const root: FolderNode = { name: "", path: "", connectors: [], children: [] }
-  for (const c of list) {
-    let node = root
-    for (const part of (c.folder ?? "").split("/").filter(Boolean)) {
-      const path = node.path ? `${node.path}/${part}` : part
-      let child = node.children.find((n) => n.name === part)
-      if (!child) {
-        child = { name: part, path, connectors: [], children: [] }
-        node.children.push(child)
-      }
-      node = child
-    }
-    node.connectors.push(c)
-  }
-  const sort = (n: FolderNode) => {
-    n.children.sort((a, b) => a.name.localeCompare(b.name))
-    n.children.forEach(sort)
-  }
-  sort(root)
-  return root
-}
-
-function countIn(n: FolderNode): number {
-  return n.connectors.length + n.children.reduce((sum, c) => sum + countIn(c), 0)
-}
-
-interface ConnectorsPanelProps {
-  /** Only this project's connectors, and new ones go to it. */
-  projectId?: string
-  /** Compact header for embedding in another page. */
-  embedded?: boolean
-}
+const byKindAndName = (a: Connector, b: Connector) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)
 
 /**
- * Connectors as a grid of widgets and action buttons. Who can create or edit is decided by the API
- * (connectors:manage on the project); the "New" button is always shown and the API's answer explains a
- * refusal.
+ * The user's connectors, grouped by the API they talk to ("WhatsApp" and its methods). Queries work as
+ * widgets and actions as buttons. Only the owner (and admins) see them.
  */
-export function ConnectorsPanel({ projectId, embedded = false }: ConnectorsPanelProps) {
-  const { connectors, isLoading, error, create, update, remove } = useConnectors(projectId)
-  const { projects } = useProjects()
+export function ConnectorsPanel() {
+  const { connectors, isLoading, error, create, update, remove, forgetGroup } = useConnectors()
+  const groupsState = useConnectorGroups()
+  const { groups } = groupsState
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Connector | null>(null)
+  const [newInGroup, setNewInGroup] = useState<string | undefined>(undefined)
   const [deleting, setDeleting] = useState<Connector | null>(null)
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+  const [editingGroup, setEditingGroup] = useState<ConnectorGroup | null>(null)
+  const [deletingGroup, setDeletingGroup] = useState<ConnectorGroup | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [variablesOpen, setVariablesOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -85,82 +52,47 @@ export function ConnectorsPanel({ projectId, embedded = false }: ConnectorsPanel
     }
   }, [])
 
-  const toggleFolder = (path: string) => {
+  const toggle = (key: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
       return next
     })
   }
 
-  const projectName = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects])
-  const sorted = useMemo(
-    () =>
-      [...connectors].sort(
-        (a, b) =>
-          (projectName.get(a.project_id) ?? "").localeCompare(projectName.get(b.project_id) ?? "") ||
-          a.kind.localeCompare(b.kind) ||
-          a.name.localeCompare(b.name)
-      ),
-    [connectors, projectName]
-  )
-  const folders = useMemo(
-    () => [...new Set(connectors.map((c) => c.folder ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [connectors]
-  )
+  const methodsOf = useMemo(() => {
+    const m = new Map<string, Connector[]>()
+    for (const c of connectors) {
+      const key = c.group_id && groups.some((g) => g.id === c.group_id) ? c.group_id : UNGROUPED
+      m.set(key, [...(m.get(key) ?? []), c])
+    }
+    for (const list of m.values()) list.sort(byKindAndName)
+    return m
+  }, [connectors, groups])
+
   const q = query.trim().toLowerCase()
-  const filtered = useMemo(
-    () =>
-      q
-        ? sorted.filter((c) => [c.name, c.description, c.folder ?? "", projectName.get(c.project_id) ?? ""].some((t) => t.toLowerCase().includes(q)))
-        : sorted,
-    [sorted, q, projectName]
-  )
-  const tree = useMemo(() => buildTree(filtered), [filtered])
+  const matches = (...texts: (string | undefined)[]) => texts.some((t) => (t ?? "").toLowerCase().includes(q))
+  // While searching, a group whose name matches shows all its methods; otherwise only the matching ones.
+  const visible = (key: string, group?: ConnectorGroup) => {
+    const list = methodsOf.get(key) ?? []
+    if (!q || (group && matches(group.name, group.description, group.base_url))) return list
+    return list.filter((c) => matches(c.name, c.description, c.url))
+  }
+  const shownGroups = groups.filter((g) => !q || visible(g.id, g).length > 0)
+  const ungrouped = visible(UNGROUPED)
+  const nothingYet = connectors.length === 0 && groups.length === 0
 
-  const card = (c: Connector) => (
-    <ConnectorCard
-      key={c.id}
-      connector={c}
-      projectName={projectId ? undefined : projectName.get(c.project_id)}
-      onEdit={(conn) => {
-        setEditing(conn)
-        setEditorOpen(true)
-      }}
-      onDelete={setDeleting}
-    />
-  )
-
-  const renderFolder = (n: FolderNode, depth: number) => {
-    // While searching every folder is open, so matches are not hidden.
-    const open = !!q || !collapsed.has(n.path)
-    return (
-      <div key={n.path} className={depth > 1 ? "ml-3 border-l pl-3" : undefined}>
-        <button
-          type="button"
-          onClick={() => toggleFolder(n.path)}
-          className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm font-medium hover:bg-accent/50"
-        >
-          <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
-          {open ? <FolderOpen className="h-4 w-4 text-amber-500" /> : <Folder className="h-4 w-4 text-amber-500" />}
-          {n.name}
-          <span className="font-normal text-muted-foreground">({countIn(n)})</span>
-        </button>
-        {open && (
-          <div className="space-y-3 pb-2 pt-1">
-            {n.connectors.length > 0 && <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{n.connectors.map(card)}</div>}
-            {n.children.map((child) => renderFolder(child, depth + 1))}
-          </div>
-        )}
-      </div>
-    )
+  const openNew = (groupId?: string) => {
+    setEditing(null)
+    setNewInGroup(groupId)
+    setEditorOpen(true)
   }
 
-  const openNew = () => {
-    setEditing(null)
-    setEditorOpen(true)
+  const openGroup = (g: ConnectorGroup | null) => {
+    setEditingGroup(g)
+    setGroupDialogOpen(true)
   }
 
   const save = async (input: ConnectorInput, id?: string) => {
@@ -169,88 +101,179 @@ export function ConnectorsPanel({ projectId, embedded = false }: ConnectorsPanel
     toast.success(id ? "Connector saved" : "Connector created")
   }
 
+  const saveGroup = async (input: ConnectorGroupInput, id?: string) => {
+    if (id) await groupsState.update(id, input)
+    else {
+      const g = await groupsState.create(input)
+      // A new group opens so its first method can be added.
+      setCollapsed((prev) => {
+        const next = new Set(prev)
+        next.delete(g.id)
+        return next
+      })
+    }
+    toast.success(id ? "Group saved" : "Group created")
+  }
+
   const confirmDelete = async () => {
-    if (!deleting) return
     setDeleteBusy(true)
     try {
-      await remove(deleting.id)
-      toast.success("Connector deleted")
-      setDeleting(null)
+      if (deleting) {
+        await remove(deleting.id)
+        toast.success("Connector deleted")
+        setDeleting(null)
+      } else if (deletingGroup) {
+        await groupsState.remove(deletingGroup.id)
+        forgetGroup(deletingGroup.id)
+        toast.success("Group deleted")
+        setDeletingGroup(null)
+      }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete connector")
+      toast.error(e instanceof Error ? e.message : "Failed to delete")
     } finally {
       setDeleteBusy(false)
     }
   }
 
+  const card = (c: Connector, group?: ConnectorGroup) => (
+    <ConnectorCard
+      key={c.id}
+      connector={c}
+      group={group}
+      onEdit={(conn) => {
+        setEditing(conn)
+        setEditorOpen(true)
+      }}
+      onDelete={setDeleting}
+    />
+  )
+
+  const grid = (list: Connector[], group?: ConnectorGroup) => (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((c) => card(c, group))}</div>
+  )
+
+  const groupSection = (g: ConnectorGroup) => {
+    const list = visible(g.id, g)
+    const total = methodsOf.get(g.id)?.length ?? 0
+    const open = !!q || !collapsed.has(g.id)
+    return (
+      <section key={g.id} className="rounded-lg border">
+        <div className="flex items-center gap-2 px-3 py-2">
+          <button type="button" onClick={() => toggle(g.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
+            <Layers className="h-4 w-4 shrink-0 text-[#70AEFF]" />
+            <span className="truncate font-medium">{g.name}</span>
+            <span className="shrink-0 text-sm text-muted-foreground">({total})</span>
+            {g.base_url && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">{g.base_url}</span>}
+            {g.auth.type !== "none" && (
+              <span title={g.has_secret ? `Credentials: ${g.auth.type}` : "Credentials not set"}>
+                <KeyRound className={`h-3.5 w-3.5 shrink-0 ${g.has_secret ? "text-muted-foreground" : "text-amber-500"}`} />
+              </span>
+            )}
+          </button>
+          <Button size="sm" variant="ghost" className="h-7" onClick={() => openNew(g.id)}>
+            <Plus className="mr-1 h-3.5 w-3.5" /> Method
+          </Button>
+          <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit group" onClick={() => openGroup(g)}>
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-destructive" title="Delete group" onClick={() => setDeletingGroup(g)}>
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        {open && (
+          <div className="space-y-3 border-t px-3 py-3">
+            {g.description && <p className="text-sm text-muted-foreground">{g.description}</p>}
+            {list.length > 0 ? (
+              grid(list, g)
+            ) : (
+              <button
+                type="button"
+                onClick={() => openNew(g.id)}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-6 text-sm text-muted-foreground hover:bg-accent/50"
+              >
+                <Plus className="h-4 w-4" /> Add the first method of {g.name}
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  const deletingGroupCount = deletingGroup ? methodsOf.get(deletingGroup.id)?.length ?? 0 : 0
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        {embedded ? (
-          <h3 className="flex items-center gap-2 text-lg font-semibold">
-            <Plug className="h-5 w-5 text-muted-foreground" />
-            Connectors <span className="font-normal text-muted-foreground">({connectors.length})</span>
-          </h3>
-        ) : (
-          <PageHeader
-            className="w-full"
-            icon={Plug}
-            title="Connectors"
-            description="Requests to external APIs, shared with your projects: widgets that show data and buttons that trigger actions."
-            actions={
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => setVariablesOpen(true)}>
-                  <Variable className="mr-2 h-4 w-4" />
-                  Variables
-                </Button>
-                <Button size="sm" onClick={openNew}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  New connector
-                </Button>
-              </div>
-            }
-          />
-        )}
-        {embedded && (
+      <PageHeader
+        className="w-full"
+        icon={Plug}
+        title="Connectors"
+        description="Requests to external APIs, grouped by service: widgets that show data and buttons that trigger actions."
+        actions={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setVariablesOpen(true)}>
               <Variable className="mr-2 h-4 w-4" />
               Variables
             </Button>
-            <Button size="sm" onClick={openNew}>
+            <Button size="sm" variant="outline" onClick={() => openGroup(null)}>
+              <FolderPlus className="mr-2 h-4 w-4" />
+              New group
+            </Button>
+            <Button size="sm" onClick={() => openNew()}>
               <Plus className="mr-2 h-4 w-4" />
               New connector
             </Button>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      {connectors.length > 0 && (
+      {!nothingYet && (
         <div className="relative max-w-sm">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search connectors or folders" className="pl-8" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search groups or methods" className="pl-8" />
         </div>
       )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {groupsState.error && <p className="text-sm text-destructive">{groupsState.error}</p>}
 
-      {isLoading ? (
+      {isLoading || groupsState.isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
-      ) : sorted.length === 0 ? (
+      ) : nothingYet ? (
         <div className="rounded-lg border border-dashed py-12 text-center">
-          <Plug className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+          <Layers className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
-            No connectors yet. Create one to show data from an API or to trigger actions from here.
+            No connectors yet. Create a group for an API (e.g. WhatsApp) with its base URL and credentials, then add
+            its methods.
           </p>
+          <Button size="sm" className="mt-4" onClick={() => openGroup(null)}>
+            <FolderPlus className="mr-2 h-4 w-4" /> New group
+          </Button>
         </div>
-      ) : filtered.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">No connector matches “{query}”.</p>
+      ) : shownGroups.length === 0 && ungrouped.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>
       ) : (
         <div className="space-y-3">
-          {tree.connectors.length > 0 && <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{tree.connectors.map(card)}</div>}
-          {tree.children.map((n) => renderFolder(n, 1))}
+          {shownGroups.map(groupSection)}
+          {ungrouped.length > 0 &&
+            (groups.length === 0 ? (
+              grid(ungrouped)
+            ) : (
+              <section className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => toggle(UNGROUPED)}
+                  className="flex items-center gap-2 px-1 text-sm font-medium text-muted-foreground"
+                >
+                  <ChevronRight className={`h-4 w-4 transition-transform ${q || !collapsed.has(UNGROUPED) ? "rotate-90" : ""}`} />
+                  Without group ({ungrouped.length})
+                </button>
+                {(q || !collapsed.has(UNGROUPED)) && grid(ungrouped)}
+              </section>
+            ))}
         </div>
       )}
 
@@ -258,18 +281,36 @@ export function ConnectorsPanel({ projectId, embedded = false }: ConnectorsPanel
         open={editorOpen}
         onOpenChange={setEditorOpen}
         connector={editing}
-        projects={projects}
-        projectId={projectId}
-        folders={folders}
+        groups={groups}
+        groupId={newInGroup}
         onSave={save}
       />
-      <ConnectorVariablesDialog open={variablesOpen} onOpenChange={setVariablesOpen} projects={projects} projectId={projectId} />
+      <ConnectorGroupDialog
+        open={groupDialogOpen}
+        onOpenChange={setGroupDialogOpen}
+        group={editingGroup}
+        methodCount={editingGroup ? methodsOf.get(editingGroup.id)?.length ?? 0 : 0}
+        onSave={saveGroup}
+      />
+      <ConnectorVariablesDialog open={variablesOpen} onOpenChange={setVariablesOpen} />
       <ConfirmDialog
-        open={!!deleting}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete "${deleting?.name}"?`}
-        description="The connector, its stored credentials and its run history are deleted. This cannot be undone."
+        open={!!deleting || !!deletingGroup}
+        onOpenChange={(o) => {
+          if (!o) {
+            setDeleting(null)
+            setDeletingGroup(null)
+          }
+        }}
+        title={deleting ? `Delete "${deleting.name}"?` : `Delete the group "${deletingGroup?.name}"?`}
+        description={
+          deleting
+            ? "The connector, its stored credentials and its run history are deleted. This cannot be undone."
+            : `The group, its credentials and ${
+                deletingGroupCount === 1 ? "its method" : `its ${deletingGroupCount} methods`
+              } (with their run history) are deleted. This cannot be undone.`
+        }
         confirmLabel="Delete"
+        destructive={!!deletingGroup}
         loading={deleteBusy}
         onConfirm={confirmDelete}
       />

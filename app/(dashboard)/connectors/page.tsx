@@ -4,9 +4,7 @@
 "use client"
 
 import { ConnectorsPanel } from "@/components/features/connectors/ConnectorsPanel"
-import { useProjectContext } from "@/lib/context/project-context"
 
 export default function ConnectorsPage() {
-  const { selectedProject } = useProjectContext()
-  return <ConnectorsPanel projectId={selectedProject?.id} />
+  return <ConnectorsPanel />
 }

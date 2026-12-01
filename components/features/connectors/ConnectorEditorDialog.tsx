@@ -4,7 +4,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Plus, Send, Trash2, X } from "lucide-react"
+import { KeyRound, Loader2, Plus, Send, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -24,9 +24,9 @@ import {
 } from "@/lib/features/connectors/mapping"
 import type {
   Connector,
-  ConnectorAuthType,
   ConnectorBodyType,
   ConnectorDefinition,
+  ConnectorGroup,
   ConnectorInput,
   ConnectorMethod,
   ConnectorParam,
@@ -34,11 +34,11 @@ import type {
   ConnectorResult,
   ConnectorView,
 } from "@/lib/features/connectors/interfaces/connector"
-import type { Project } from "@/lib/types"
 import { ConnectorResultView, RawBody, ResultStatus } from "./ConnectorResultView"
 import { JsonPathPicker } from "./JsonPathPicker"
 import { defaultParamValues, ParamInputs, toParamValues } from "./ParamInputs"
 import { CopyRef } from "./ConnectorVariablesDialog"
+import { AuthFields, type SecretMode, SecretField } from "./AuthFields"
 
 /** {{vars.NAME}} used in a text. */
 function variablesIn(text: string): string[] {
@@ -51,14 +51,16 @@ const METHODS: ConnectorMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HE
 const textareaClass =
   "w-full min-h-28 rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
 
-type SecretMode = "keep" | "replace" | "clear"
+// Radix Select items cannot have an empty value.
+const NO_GROUP = "__none__"
 
-function emptyDefinition(projectId: string): ConnectorDefinition {
+const AUTH_LABEL: Record<string, string> = { bearer: "Bearer token", api_key: "API key", basic: "Basic auth" }
+
+function emptyDefinition(groupId: string): ConnectorDefinition {
   return {
-    project_id: projectId,
+    group_id: groupId,
     name: "",
     description: "",
-    folder: "",
     kind: "query",
     method: "GET",
     url: "",
@@ -75,10 +77,9 @@ function emptyDefinition(projectId: string): ConnectorDefinition {
 
 function fromConnector(c: Connector): ConnectorDefinition {
   return {
-    project_id: c.project_id,
+    group_id: c.group_id ?? "",
     name: c.name,
     description: c.description ?? "",
-    folder: c.folder ?? "",
     kind: c.kind,
     method: c.method,
     url: c.url,
@@ -103,18 +104,16 @@ interface EditorProps {
   onOpenChange: (open: boolean) => void
   /** Connector being edited; null to create one. */
   connector: Connector | null
-  /** Projects the user can pick when creating (ignored when projectId is set). */
-  projects: Project[]
-  /** Fixed project (project page). */
-  projectId?: string
-  /** Existing folders, suggested in the folder field. */
-  folders?: string[]
+  /** The user's groups, to pick where the connector goes. */
+  groups: ConnectorGroup[]
+  /** Group a new connector starts in ("Add method" on a group). */
+  groupId?: string
   onSave: (input: ConnectorInput, id?: string) => Promise<unknown>
 }
 
-export function ConnectorEditorDialog({ open, onOpenChange, connector, projects, projectId, folders = [], onSave }: EditorProps) {
+export function ConnectorEditorDialog({ open, onOpenChange, connector, groups, groupId, onSave }: EditorProps) {
   const editing = !!connector
-  const [def, setDef] = useState<ConnectorDefinition>(() => emptyDefinition(projectId ?? ""))
+  const [def, setDef] = useState<ConnectorDefinition>(() => emptyDefinition(groupId ?? ""))
   const [secretMode, setSecretMode] = useState<SecretMode>("replace")
   const [secret, setSecret] = useState("")
   const [tab, setTab] = useState("request")
@@ -128,7 +127,7 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
   // Reset the form every time the dialog opens.
   useEffect(() => {
     if (!open) return
-    const d = connector ? fromConnector(connector) : emptyDefinition(projectId ?? (projects.length === 1 ? projects[0].id : ""))
+    const d = connector ? fromConnector(connector) : emptyDefinition(groupId ?? "")
     setDef(d)
     setSecretMode(connector?.has_secret ? "keep" : "replace")
     setSecret("")
@@ -137,7 +136,7 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
     setTestResult(null)
     setTestError(null)
     setSaveError(null)
-  }, [open, connector, projectId, projects])
+  }, [open, connector, groupId])
 
   const patch = (p: Partial<ConnectorDefinition>) => setDef((d) => ({ ...d, ...p }))
   const patchResponse = (p: Partial<ConnectorDefinition["response"]>) =>
@@ -145,24 +144,40 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
   const patchParam = (i: number, p: Partial<ConnectorParam>) =>
     setDef((d) => ({ ...d, params: d.params.map((x, j) => (j === i ? { ...x, ...p } : x)) }))
 
-  const originChanged = editing && connector!.has_secret && urlOrigin(def.url) !== urlOrigin(connector!.url)
+  const group = groups.find((g) => g.id === def.group_id) ?? null
+  // In a group with a base URL the method only gives the path and uses the group's credentials.
+  const base = group?.base_url ?? ""
+  const originChanged = editing && !base && connector!.has_secret && urlOrigin(def.url) !== urlOrigin(connector!.url)
+
+  const pickGroup = (id: string) => {
+    const g = groups.find((x) => x.id === id)
+    setDef((d) => {
+      let url = d.url
+      // A full URL under the new group's base becomes the path (the API does the same).
+      if (g?.base_url && url.startsWith(g.base_url)) url = url.slice(g.base_url.length)
+      // Leaving a group with a base: the path becomes a full URL again.
+      const old = groups.find((x) => x.id === d.group_id)
+      if (old?.base_url && !g?.base_url && (url === "" || url.startsWith("/") || url.startsWith("?"))) url = old.base_url + url
+      return { ...d, group_id: id, url, auth: g?.base_url ? { type: "none" } : d.auth }
+    })
+  }
   const usedPlaceholders = useMemo(
     () => placeholdersIn([def.url, def.body, ...def.headers.map((h) => h.value)].join("\n")),
     [def.url, def.body, def.headers]
   )
   const undeclared = usedPlaceholders.filter((n) => !def.params.some((p) => p.name === n))
-  // The project's variables, to list them and spot unknown ones (needs connectors:manage, as editing does).
-  const { variables } = useConnectorVariables(open && def.project_id ? def.project_id : undefined)
+  // The user's variables, to list them and spot unknown ones (also those in the group's headers).
+  const { variables } = useConnectorVariables(open)
   const usedVariables = useMemo(
-    () => variablesIn([def.url, def.body, ...def.headers.map((h) => h.value)].join("\n")),
-    [def.url, def.body, def.headers]
+    () => variablesIn([def.url, def.body, ...def.headers.map((h) => h.value), ...(group?.headers ?? []).map((h) => h.value)].join("\n")),
+    [def.url, def.body, def.headers, group]
   )
   const unknownVariables = usedVariables.filter((n) => !variables.some((v) => v.name === n))
-  const baseVariable = /^\{\{\s*vars\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/.test(def.url.trim())
+  const baseVariable = !base && /^\{\{\s*vars\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/.test(def.url.trim())
 
   const buildInput = (): ConnectorInput => {
-    const input: ConnectorInput = { ...def }
-    if (def.auth.type === "none") return input
+    const input: ConnectorInput = { ...def, auth: base ? { type: "none" } : def.auth }
+    if (input.auth.type === "none") return input
     if (secretMode === "replace" && secret) input.secret = secret
     if (secretMode === "clear") input.secret = ""
     return input
@@ -230,16 +245,17 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
     patchResponse({ fields: [...fields, { label, path: rel }], view: def.response.view === "json" ? "table" : def.response.view })
   }
 
-  const canSave = def.name.trim() !== "" && def.url.trim() !== "" && def.project_id !== ""
+  const canSave = def.name.trim() !== "" && (def.url.trim() !== "" || base !== "")
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden">
         <DialogHeader className="px-6 pt-6 pb-3">
-          <DialogTitle>{editing ? `Edit ${connector!.name}` : "New connector"}</DialogTitle>
+          <DialogTitle>
+            {editing ? `Edit ${connector!.name}` : group ? `New method in ${group.name}` : "New connector"}
+          </DialogTitle>
           <DialogDescription>
-            A saved request to an external API. Members of the project can use it from the panel; the
-            credentials stay on the server.
+            A saved request to an external API, only visible to you. The credentials stay on the server.
           </DialogDescription>
         </DialogHeader>
 
@@ -263,46 +279,25 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                   <Input id="conn-name" value={def.name} maxLength={100} onChange={(e) => patch({ name: e.target.value })} placeholder="Open issues" />
                 </div>
                 <div className="space-y-1">
-                  <Label>Project</Label>
-                  {editing || projectId ? (
-                    <Input disabled value={projects.find((p) => p.id === def.project_id)?.name ?? "This project"} />
-                  ) : (
-                    <Select value={def.project_id} onValueChange={(v) => patch({ project_id: v })}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select a project" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {projects.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+                  <Label>Group</Label>
+                  <Select value={def.group_id || NO_GROUP} onValueChange={(v) => pickGroup(v === NO_GROUP ? "" : v)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_GROUP}>No group</SelectItem>
+                      {groups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {g.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="conn-desc">Description</Label>
-                  <Input id="conn-desc" value={def.description} maxLength={500} onChange={(e) => patch({ description: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="conn-folder">Folder</Label>
-                  <Input
-                    id="conn-folder"
-                    list="conn-folders"
-                    value={def.folder ?? ""}
-                    maxLength={200}
-                    placeholder="Cloudflare/DNS"
-                    onChange={(e) => patch({ folder: e.target.value })}
-                  />
-                  <datalist id="conn-folders">
-                    {folders.map((f) => (
-                      <option key={f} value={f} />
-                    ))}
-                  </datalist>
-                </div>
+              <div className="space-y-1">
+                <Label htmlFor="conn-desc">Description</Label>
+                <Input id="conn-desc" value={def.description} maxLength={500} onChange={(e) => patch({ description: e.target.value })} />
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
@@ -319,8 +314,8 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                     <p className="text-sm font-medium">{k === "query" ? "Query" : "Action"}</p>
                     <p className="text-xs text-muted-foreground">
                       {k === "query"
-                        ? "Reads data and shows it as a widget. Viewers can use it; results can be cached."
-                        : "Triggers a change (restart, create, delete). Needs run permission; every run is recorded."}
+                        ? "Reads data and shows it as a widget; results can be cached."
+                        : "Triggers a change (send, restart, delete). Every run is recorded."}
                     </p>
                   </button>
                 ))}
@@ -341,18 +336,34 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                       ))}
                     </SelectContent>
                   </Select>
-                  <Input
-                    id="conn-url"
-                    className="font-mono text-xs"
-                    value={def.url}
-                    onChange={(e) => patch({ url: e.target.value })}
-                    placeholder="https://api.example.com/v1/items/{{id}}?limit={{limit}}"
-                  />
+                  <div className="flex min-w-0 flex-1 items-center rounded-md border border-input focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+                    {base && (
+                      <span className="max-w-[45%] shrink-0 truncate border-r px-2 font-mono text-xs text-muted-foreground" title={base}>
+                        {base}
+                      </span>
+                    )}
+                    <input
+                      id="conn-url"
+                      className="h-9 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs outline-none"
+                      value={def.url}
+                      onChange={(e) => patch({ url: e.target.value })}
+                      placeholder={base ? "/chats?limit={{limit}}" : "https://api.example.com/v1/items/{{id}}?limit={{limit}}"}
+                    />
+                  </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Use <code>{"{{param}}"}</code> or <code>{"{{vars.NAME}}"}</code> in the path or query; the host is
-                  fixed, unless the URL starts with a variable holding a base URL. Private addresses are blocked
-                  unless the server allows them.
+                  {base ? (
+                    <>
+                      The path after the group&apos;s base URL, starting with <code>/</code> or <code>?</code>. Use{" "}
+                      <code>{"{{param}}"}</code> or <code>{"{{vars.NAME}}"}</code> in it.
+                    </>
+                  ) : (
+                    <>
+                      Use <code>{"{{param}}"}</code> or <code>{"{{vars.NAME}}"}</code> in the path or query; the host is
+                      fixed, unless the URL starts with a variable holding a base URL. Private addresses are blocked
+                      unless the server allows them.
+                    </>
+                  )}
                 </p>
                 {variables.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -366,8 +377,7 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                 )}
                 {unknownVariables.length > 0 && (
                   <p className="text-xs text-amber-600 dark:text-amber-400">
-                    Not defined in this project: {unknownVariables.map((n) => `{{vars.${n}}}`).join(", ")}. Add them in
-                    Variables.
+                    Not defined: {unknownVariables.map((n) => `{{vars.${n}}}`).join(", ")}. Add them in Variables.
                   </p>
                 )}
                 {baseVariable && def.auth.type !== "none" && (
@@ -404,8 +414,13 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                     </Button>
                   </div>
                 ))}
+                {group && group.headers.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    From the group: {group.headers.map((h) => h.name).join(", ")} (a header here with the same name replaces it).
+                  </p>
+                )}
                 {def.headers.length > 0 && (
-                  <p className="text-xs text-muted-foreground">Put tokens in the Auth tab, not here: header values are visible to editors.</p>
+                  <p className="text-xs text-muted-foreground">Put tokens in the Auth tab or a secret variable, not here: header values are stored in clear.</p>
                 )}
               </div>
 
@@ -451,7 +466,7 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
                       value={def.cache_ttl_seconds}
                       onChange={(e) => patch({ cache_ttl_seconds: Number(e.target.value) || 0 })}
                     />
-                    <p className="text-xs text-muted-foreground">Shared by everyone viewing the widget. 0 = no cache.</p>
+                    <p className="text-xs text-muted-foreground">0 = no cache.</p>
                   </div>
                 )}
                 <div className="space-y-1">
@@ -470,99 +485,37 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
 
             {/* ── Auth ────────────────────────────────────────────────── */}
             <TabsContent value="auth" className="mt-0 space-y-4">
-              <div className="space-y-1">
-                <Label>Authentication</Label>
-                <Select value={def.auth.type} onValueChange={(v) => patch({ auth: { type: v as ConnectorAuthType, in: "header" } })}>
-                  <SelectTrigger className="w-64">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    <SelectItem value="bearer">Bearer token</SelectItem>
-                    <SelectItem value="api_key">API key</SelectItem>
-                    <SelectItem value="basic">Basic (user and password)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {def.auth.type === "api_key" && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="conn-key-name">{def.auth.in === "query" ? "Query parameter" : "Header name"}</Label>
-                    <Input
-                      id="conn-key-name"
-                      className="font-mono text-xs"
-                      value={def.auth.name ?? ""}
-                      placeholder={def.auth.in === "query" ? "api_key" : "X-API-Key"}
-                      onChange={(e) => patch({ auth: { ...def.auth, name: e.target.value } })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Send in</Label>
-                    <Select value={def.auth.in ?? "header"} onValueChange={(v) => patch({ auth: { ...def.auth, in: v as "header" | "query" } })}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="header">Header</SelectItem>
-                        <SelectItem value="query">Query string</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
-
-              {def.auth.type === "basic" && (
-                <div className="space-y-1">
-                  <Label htmlFor="conn-user">Username</Label>
-                  <Input id="conn-user" value={def.auth.username ?? ""} onChange={(e) => patch({ auth: { ...def.auth, username: e.target.value } })} />
-                </div>
-              )}
-
-              {def.auth.type !== "none" && (
-                <div className="space-y-2 rounded-lg border p-4">
-                  <Label htmlFor="conn-secret">{def.auth.type === "basic" ? "Password" : def.auth.type === "api_key" ? "API key" : "Token"}</Label>
-                  {editing && connector!.has_secret && (
-                    <div className="flex flex-wrap gap-2">
-                      {(
-                        [
-                          ["keep", "Keep the stored one"],
-                          ["replace", "Replace"],
-                          ["clear", "Remove"],
-                        ] as const
-                      ).map(([mode, label]) => (
-                        <Button
-                          key={mode}
-                          type="button"
-                          size="sm"
-                          variant={secretMode === mode ? "default" : "outline"}
-                          onClick={() => setSecretMode(mode)}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {secretMode === "replace" && (
-                    <Input
-                      id="conn-secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      placeholder={editing && connector!.has_secret ? "New value" : "Paste the value"}
-                    />
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Stored encrypted on the server and never shown again, not even to you. Members who can run
-                    the connector use it without seeing it.
+              {base ? (
+                <div className="flex items-start gap-3 rounded-lg border p-4 text-sm">
+                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <p>
+                    {group!.auth.type === "none" ? (
+                      <>Methods of <b>{group!.name}</b> use the group&apos;s credentials, and it has none.</>
+                    ) : (
+                      <>
+                        Uses the credentials of <b>{group!.name}</b> ({AUTH_LABEL[group!.auth.type] ?? group!.auth.type}
+                        {group!.has_secret ? "" : ", not set yet"}).
+                      </>
+                    )}{" "}
+                    Edit the group to change them.
                   </p>
-                  {originChanged && secretMode === "keep" && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">
-                      The URL now points to another host: enter the credentials again to save or test it.
-                    </p>
-                  )}
                 </div>
+              ) : (
+                <>
+                  <AuthFields auth={def.auth} onChange={(auth) => patch({ auth })} />
+                  {def.auth.type !== "none" && (
+                    <SecretField
+                      auth={def.auth}
+                      hasStored={editing && connector!.has_secret}
+                      mode={secretMode}
+                      onModeChange={setSecretMode}
+                      value={secret}
+                      onValueChange={setSecret}
+                      originChanged={!!originChanged}
+                      note="Stored encrypted on the server and never shown again, not even to you."
+                    />
+                  )}
+                </>
               )}
             </TabsContent>
 
@@ -624,7 +577,7 @@ export function ConnectorEditorDialog({ open, onOpenChange, connector, projects,
               <div className="space-y-3 rounded-lg border p-4">
                 <ParamInputs params={def.params.filter((p) => p.name)} values={testValues} onChange={setTestValues} idPrefix="conn-test" />
                 <div className="flex items-center gap-3">
-                  <Button type="button" size="sm" onClick={handleTest} disabled={testing || !def.url || !def.project_id}>
+                  <Button type="button" size="sm" onClick={handleTest} disabled={testing || (!def.url && !base)}>
                     {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                     Send test request
                   </Button>

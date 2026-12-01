@@ -7,28 +7,28 @@ import { useCallback, useEffect, useState } from "react"
 import { ConnectorsService } from "../services/connectors.service"
 import type { ConnectorVariable, ConnectorVariableInput } from "../interfaces/connector"
 
-/** Variables of one project (needs connectors:manage on it). Nothing is loaded without a project. */
-export function useConnectorVariables(projectId?: string) {
+/** The caller's variables, loaded while enabled (e.g. while a dialog is open). */
+export function useConnectorVariables(enabled = true) {
   const [variables, setVariables] = useState<ConnectorVariable[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
-    if (!projectId) {
+    if (!enabled) {
       setVariables([])
       return
     }
     setIsLoading(true)
     setError(null)
     try {
-      setVariables(await ConnectorsService.variables(projectId))
+      setVariables(await ConnectorsService.variables())
     } catch (err) {
       setVariables([])
       setError(err instanceof Error ? err.message : "Failed to load variables")
     } finally {
       setIsLoading(false)
     }
-  }, [projectId])
+  }, [enabled])
 
   useEffect(() => {
     reload()

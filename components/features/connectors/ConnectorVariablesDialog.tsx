@@ -12,11 +12,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useConnectorVariables } from "@/lib/features/connectors/hooks/useConnectorVariables"
 import type { ConnectorVariable, ConnectorVariableInput } from "@/lib/features/connectors/interfaces/connector"
-import type { Project } from "@/lib/types"
 
 const textareaClass =
   "w-full min-h-16 rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
@@ -67,19 +65,14 @@ export function CopyRef({ name }: { name: string }) {
 interface ConnectorVariablesDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  projects: Project[]
-  /** Fixed project; otherwise the user picks one. */
-  projectId?: string
 }
 
 /**
- * The variables shared by a project's connectors: tokens, base URLs, IDs. Secret ones are only sent to
- * the origins they allow and are never shown again.
+ * The variables shared by the user's connectors and groups: tokens, base URLs, IDs. Secret ones are only
+ * sent to the origins they allow and are never shown again.
  */
-export function ConnectorVariablesDialog({ open, onOpenChange, projects, projectId }: ConnectorVariablesDialogProps) {
-  const [selected, setSelected] = useState(projectId ?? "")
-  const project = projectId ?? selected
-  const { variables, isLoading, error, create, update, remove } = useConnectorVariables(open && project ? project : undefined)
+export function ConnectorVariablesDialog({ open, onOpenChange }: ConnectorVariablesDialogProps) {
+  const { variables, isLoading, error, create, update, remove } = useConnectorVariables(open)
   // null: list; "new": creating; a variable: editing it.
   const [editing, setEditing] = useState<ConnectorVariable | "new" | null>(null)
   const [form, setForm] = useState<Form>(emptyForm)
@@ -89,10 +82,8 @@ export function ConnectorVariablesDialog({ open, onOpenChange, projects, project
   const [deleteBusy, setDeleteBusy] = useState(false)
 
   useEffect(() => {
-    if (!open) return
-    setEditing(null)
-    setSelected(projectId ?? (projects.length === 1 ? projects[0].id : ""))
-  }, [open, projectId, projects])
+    if (open) setEditing(null)
+  }, [open])
 
   const startNew = () => {
     setForm(emptyForm)
@@ -115,9 +106,7 @@ export function ConnectorVariablesDialog({ open, onOpenChange, projects, project
   const suggestedOrigin = form.secret && origins.length === 0 ? originOf(form.value) : ""
 
   const save = async () => {
-    if (!project) return
     const input: ConnectorVariableInput = {
-      project_id: project,
       name: form.name.trim(),
       description: form.description.trim(),
       secret: form.secret,
@@ -168,30 +157,13 @@ export function ConnectorVariablesDialog({ open, onOpenChange, projects, project
               Connector variables
             </DialogTitle>
             <DialogDescription>
-              Values shared by the project&apos;s connectors. Use them as <code>{"{{vars.NAME}}"}</code> in the URL,
+              Values shared by your connectors and groups. Use them as <code>{"{{vars.NAME}}"}</code> in the URL,
               headers or body, or start the URL with one to share a base URL.
             </DialogDescription>
           </DialogHeader>
 
-          {!projectId && (
-            <Select value={selected} onValueChange={(v) => { setSelected(v); setEditing(null) }}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a project" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {!project ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Choose a project to see its variables.</p>
-            ) : editing ? (
+            {editing ? (
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
@@ -323,7 +295,7 @@ export function ConnectorVariablesDialog({ open, onOpenChange, projects, project
             )}
           </div>
 
-          {project && !editing && !error && (
+          {!editing && !error && (
             <div className="flex justify-end">
               <Button size="sm" onClick={startNew}>
                 <Plus className="mr-2 h-4 w-4" />
@@ -337,7 +309,7 @@ export function ConnectorVariablesDialog({ open, onOpenChange, projects, project
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.name}?`}
-        description="Connectors that use it must be changed first; the API refuses to delete a variable in use."
+        description="Connectors and groups that use it must be changed first; the API refuses to delete a variable in use."
         confirmLabel="Delete"
         destructive
         loading={deleteBusy}

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Arturo (AutoHost)
 
-// Shapes from autohost-cloud-api/api/openapi.yaml (Connector, ConnectorRequest, ConnectorResult, ConnectorRun).
+// Shapes from autohost-cloud-api/api/openapi.yaml (Connector, ConnectorRequest, ConnectorGroup,
+// ConnectorResult, ConnectorRun). Connectors, groups and variables belong to the user who creates them.
 
 export type ConnectorKind = "query" | "action";
 export type ConnectorMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
@@ -44,11 +45,13 @@ export interface ConnectorResponseMapping {
 }
 
 export interface ConnectorDefinition {
-  project_id: string;
+  /**
+   * Group the connector is a method of; "" for a standalone one. In a group with a base_url, url is a path
+   * relative to it ("/chats?limit={{n}}") and the group's credentials are used.
+   */
+  group_id: string;
   name: string;
   description: string;
-  /** Folder in the panel; "/" separates levels ("Cloudflare/DNS"), "" is the top. Missing from older APIs. */
-  folder?: string;
   kind: ConnectorKind;
   method: ConnectorMethod;
   url: string;
@@ -69,6 +72,7 @@ export interface ConnectorInput extends ConnectorDefinition {
 
 export interface Connector extends ConnectorDefinition {
   id: string;
+  owner_id: string;
   has_secret: boolean;
   created_by?: string;
   created_at: string;
@@ -116,23 +120,15 @@ export interface ConnectorRun {
   created_at: string;
 }
 
-/**
- * The API only returns the request details (url, headers, body) to callers with connectors:manage, so a
- * connector with a url is one the caller can edit.
- */
-export function canManageConnector(c: Connector): boolean {
-  return c.url !== "";
-}
-
 /** Methods that change data: their action connectors ask for confirmation before running. */
 export function isDestructiveMethod(m: ConnectorMethod): boolean {
   return m === "DELETE" || m === "PUT" || m === "PATCH" || m === "POST";
 }
 
-/** A value shared by a project's connectors, used as {{vars.NAME}} (GET /v1/connector-variables). */
+/** A value shared by the user's connectors and groups, used as {{vars.NAME}} (GET /v1/connector-variables). */
 export interface ConnectorVariable {
   id: string;
-  project_id: string;
+  owner_id: string;
   name: string;
   description: string;
   /** Secret: stored encrypted, never returned (value is ""), only sent to allowed_origins. */
@@ -147,10 +143,39 @@ export interface ConnectorVariable {
 
 /** Body of create/update. value: omitted keeps the stored one (update). */
 export interface ConnectorVariableInput {
-  project_id: string;
   name: string;
   description: string;
   secret: boolean;
   value?: string;
   allowed_origins: string[];
+}
+
+/** Editable part of a group: the API its methods talk to (GET /v1/connector-groups). */
+export interface ConnectorGroupDefinition {
+  name: string;
+  description: string;
+  /** Where the methods are sent; "" = methods keep full URLs and the group cannot hold credentials. */
+  base_url: string;
+  /** Sent by every method before its own headers; only {{vars.NAME}} placeholders. */
+  headers: ConnectorHeader[];
+  /** Used by every method when there is a base_url; the secret only goes to it. */
+  auth: ConnectorAuth;
+}
+
+/** Body of create/update. secret: omitted keeps the stored one, "" clears it. */
+export interface ConnectorGroupInput extends ConnectorGroupDefinition {
+  secret?: string;
+}
+
+export interface ConnectorGroup extends ConnectorGroupDefinition {
+  id: string;
+  owner_id: string;
+  has_secret: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The full URL a method is sent to (for display): the group's base before its path. */
+export function effectiveURL(c: Pick<Connector, "url">, group?: ConnectorGroup | null): string {
+  return group?.base_url ? group.base_url + c.url : c.url;
 }

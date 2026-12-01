@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState } from "react"
 import { ConnectorsService } from "../services/connectors.service"
 import type { Connector, ConnectorInput } from "../interfaces/connector"
 
-/** Connectors visible to the caller, optionally of one project. */
-export function useConnectors(projectId?: string) {
+/** The caller's connectors. */
+export function useConnectors() {
   const [connectors, setConnectors] = useState<Connector[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -16,13 +16,13 @@ export function useConnectors(projectId?: string) {
   const reload = useCallback(async () => {
     setError(null)
     try {
-      setConnectors(await ConnectorsService.list(projectId))
+      setConnectors(await ConnectorsService.list())
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load connectors")
     } finally {
       setIsLoading(false)
     }
-  }, [projectId])
+  }, [])
 
   useEffect(() => {
     setIsLoading(true)
@@ -47,5 +47,10 @@ export function useConnectors(projectId?: string) {
     setConnectors((prev) => prev.filter((c) => c.id !== id))
   }, [])
 
-  return { connectors, isLoading, error, reload, create, update, remove }
+  // Deleting a group deletes its methods on the API; drop them here too.
+  const forgetGroup = useCallback((groupId: string) => {
+    setConnectors((prev) => prev.filter((c) => c.group_id !== groupId))
+  }, [])
+
+  return { connectors, isLoading, error, reload, create, update, remove, forgetGroup }
 }

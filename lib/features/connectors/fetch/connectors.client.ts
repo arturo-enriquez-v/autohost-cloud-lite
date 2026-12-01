@@ -4,6 +4,7 @@
 import { fetchWithAuth } from "@/lib/api/fetch-client";
 import { CLIENT_API_CONNECTOR_ENDPOINTS as EP } from "./constants";
 import type {
+  ConnectorGroupInput,
   ConnectorInput,
   ConnectorParamValues,
   ConnectorTestInput,
@@ -16,9 +17,8 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export function fetchConnectors(projectId?: string): Promise<Response> {
-  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
-  return fetchWithAuth(EP.LIST + qs, { method: "GET" });
+export function fetchConnectors(): Promise<Response> {
+  return fetchWithAuth(EP.LIST, { method: "GET" });
 }
 
 export function fetchCreateConnector(input: ConnectorInput): Promise<Response> {
@@ -45,8 +45,8 @@ export function fetchConnectorRuns(id: string, limit = 50): Promise<Response> {
   return fetchWithAuth(`${EP.RUNS(id)}?limit=${limit}`, { method: "GET" });
 }
 
-export function fetchConnectorVariables(projectId: string): Promise<Response> {
-  return fetchWithAuth(`${EP.VARIABLES}?project_id=${encodeURIComponent(projectId)}`, { method: "GET" });
+export function fetchConnectorVariables(): Promise<Response> {
+  return fetchWithAuth(EP.VARIABLES, { method: "GET" });
 }
 
 export function fetchCreateConnectorVariable(input: ConnectorVariableInput): Promise<Response> {
@@ -59,4 +59,20 @@ export function fetchUpdateConnectorVariable(id: string, input: ConnectorVariabl
 
 export function fetchDeleteConnectorVariable(id: string): Promise<Response> {
   return fetchWithAuth(EP.VARIABLE(id), { method: "DELETE" });
+}
+
+export function fetchConnectorGroups(): Promise<Response> {
+  return fetchWithAuth(EP.GROUPS, { method: "GET" });
+}
+
+export function fetchCreateConnectorGroup(input: ConnectorGroupInput): Promise<Response> {
+  return fetchWithAuth(EP.GROUPS, json("POST", input));
+}
+
+export function fetchUpdateConnectorGroup(id: string, input: ConnectorGroupInput): Promise<Response> {
+  return fetchWithAuth(EP.GROUP(id), json("PUT", input));
+}
+
+export function fetchDeleteConnectorGroup(id: string): Promise<Response> {
+  return fetchWithAuth(EP.GROUP(id), { method: "DELETE" });
 }

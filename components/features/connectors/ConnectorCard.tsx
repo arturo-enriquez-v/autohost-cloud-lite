@@ -12,9 +12,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useConnectorRun } from "@/lib/features/connectors/hooks/useConnectorRun"
 import {
-  canManageConnector,
+  effectiveURL,
   isDestructiveMethod,
   type Connector,
+  type ConnectorGroup,
 } from "@/lib/features/connectors/interfaces/connector"
 import { ConnectorResultView } from "./ConnectorResultView"
 import { ConnectorRunsDialog } from "./ConnectorRunsDialog"
@@ -22,7 +23,8 @@ import { defaultParamValues, missingRequired, ParamInputs, toParamValues } from 
 
 interface ConnectorCardProps {
   connector: Connector
-  projectName?: string
+  /** The group the connector is a method of, if any. */
+  group?: ConnectorGroup | null
   onEdit: (c: Connector) => void
   onDelete: (c: Connector) => void
 }
@@ -32,7 +34,7 @@ interface ConnectorCardProps {
  * required and can be refreshed. Action connectors run on demand, with a confirmation for methods that
  * change data.
  */
-export function ConnectorCard({ connector, projectName, onEdit, onDelete }: ConnectorCardProps) {
+export function ConnectorCard({ connector, group, onEdit, onDelete }: ConnectorCardProps) {
   const isQuery = connector.kind === "query"
   const [values, setValues] = useState(() => defaultParamValues(connector.params))
   const missing = missingRequired(connector.params, values)
@@ -40,8 +42,11 @@ export function ConnectorCard({ connector, projectName, onEdit, onDelete }: Conn
   const { result, error, isRunning, run } = useConnectorRun(connector, { auto: autoRun })
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [runsOpen, setRunsOpen] = useState(false)
-  const manage = canManageConnector(connector)
-  const noCredentials = connector.auth.type !== "none" && !connector.has_secret
+  // A method of a group with a base URL uses the group's credentials.
+  const fromGroup = !!group?.base_url
+  const auth = fromGroup ? group!.auth : connector.auth
+  const noCredentials = auth.type !== "none" && !(fromGroup ? group!.has_secret : connector.has_secret)
+  const url = effectiveURL(connector, group)
 
   const paramSummary = useMemo(
     () =>
@@ -85,9 +90,13 @@ export function ConnectorCard({ connector, projectName, onEdit, onDelete }: Conn
                 {connector.method}
               </Badge>
               <span>{isQuery ? "Query" : "Action"}</span>
-              {projectName && <span>· {projectName}</span>}
-              {connector.auth.type !== "none" && (
-                <span className="inline-flex items-center gap-0.5" title={`Auth: ${connector.auth.type}`}>
+              {fromGroup && (
+                <span className="truncate font-mono" title={url}>
+                  · {connector.url || "/"}
+                </span>
+              )}
+              {auth.type !== "none" && (
+                <span className="inline-flex items-center gap-0.5" title={`Auth: ${auth.type}${fromGroup ? " (group)" : ""}`}>
                   · <KeyRound className="h-3 w-3" />
                 </span>
               )}
@@ -111,22 +120,18 @@ export function ConnectorCard({ connector, projectName, onEdit, onDelete }: Conn
                 <History className="h-3.5 w-3.5" />
               </Button>
             )}
-            {manage && (
-              <>
-                <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit" onClick={() => onEdit(connector)}>
-                  <Pencil className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-7 w-7 hover:text-destructive"
-                  title="Delete"
-                  onClick={() => onDelete(connector)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </>
-            )}
+            <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit" onClick={() => onEdit(connector)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 hover:text-destructive"
+              title="Delete"
+              onClick={() => onDelete(connector)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
           </div>
         </div>
         {connector.description && <p className="text-sm text-muted-foreground">{connector.description}</p>}
@@ -135,7 +140,7 @@ export function ConnectorCard({ connector, projectName, onEdit, onDelete }: Conn
       <CardContent className="flex flex-1 flex-col gap-3">
         {noCredentials && (
           <p className="text-xs text-amber-600 dark:text-amber-400">
-            No credentials set{manage ? ": edit the connector to add them." : "."}
+            No credentials set: edit the {fromGroup ? "group" : "connector"} to add them.
           </p>
         )}
 
@@ -164,8 +169,8 @@ export function ConnectorCard({ connector, projectName, onEdit, onDelete }: Conn
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={`Run "${connector.name}"?`}
-        description={`This sends a ${connector.method} request${
-          connector.auth.type !== "none" ? " with the connector's stored credentials" : ""
+        description={`This sends a ${connector.method} request to ${url}${
+          auth.type !== "none" ? ` with the ${fromGroup ? "group" : "connector"}'s stored credentials` : ""
         }${paramSummary ? ` (${paramSummary})` : ""}. It may change data in the external service.`}
         confirmLabel="Run"
         destructive={connector.method === "DELETE"}

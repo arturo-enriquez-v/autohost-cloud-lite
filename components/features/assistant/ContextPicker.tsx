@@ -4,11 +4,11 @@
 "use client"
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { ArrowLeft, ArrowUp, Box, ChevronRight, Clock, File, Folder, FolderOpen, Loader2, Paperclip, Plug, Server } from "lucide-react"
+import { ArrowLeft, ArrowUp, Box, ChevronRight, Clock, File, Folder, FolderOpen, Layers, Loader2, Paperclip, Plug, Server } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useNodesContext } from "@/lib/context/nodes-context"
 import { ConnectorsService } from "@/lib/features/connectors/services/connectors.service"
-import type { Connector } from "@/lib/features/connectors/interfaces/connector"
+import type { Connector, ConnectorGroup } from "@/lib/features/connectors/interfaces/connector"
 import { fetchContainers } from "@/lib/features/nodes/api"
 import type { DockerContainer } from "@/lib/features/nodes/types"
 import { attachmentLabel, loadRecentAttachments, type AssistantAttachment } from "@/lib/features/assistant/attachments"
@@ -43,7 +43,8 @@ type Step =
   | { step: "nodes"; purpose: NodePurpose }
   | { step: "containers"; nodeId: string; nodeName: string }
   | { step: "files"; nodeId: string; nodeName: string; dir: string }
-  | { step: "connectors"; folder: string }
+  /** groupId "" lists the groups and the connectors without one. */
+  | { step: "connectors"; groupId: string; groupName: string }
 
 interface Item {
   key: string
@@ -99,6 +100,7 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
   const [entries, setEntries] = useState<FileEntry[]>([])
   const [containers, setContainers] = useState<DockerContainer[]>([])
   const [connectors, setConnectors] = useState<Connector[] | null>(null)
+  const [groups, setGroups] = useState<ConnectorGroup[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [active, setActive] = useState(0)
@@ -149,8 +151,12 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
       }, "Could not list the containers")
     } else if (step.step === "connectors" && !connectors) {
       run(async () => {
-        const list = await ConnectorsService.list()
-        if (!cancelled) setConnectors(list)
+        // Without groups (an older API) the connectors are still listed.
+        const [list, groupList] = await Promise.all([ConnectorsService.list(), ConnectorsService.groups().catch(() => [])])
+        if (!cancelled) {
+          setConnectors(list)
+          setGroups([...groupList].sort((a, b) => a.name.localeCompare(b.name)))
+        }
       }, "Could not load the connectors")
     }
     return () => {
@@ -163,7 +169,7 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
     if (step.step === "files" && step.dir !== "/") go({ ...step, dir: parentDir(step.dir) })
     else if (step.step === "files") go({ step: "nodes", purpose: "files" })
     else if (step.step === "containers") go({ step: "nodes", purpose: "containers" })
-    else if (step.step === "connectors" && step.folder) go({ step: "connectors", folder: parentDir("/" + step.folder).slice(1) })
+    else if (step.step === "connectors" && step.groupId) go({ step: "connectors", groupId: "", groupName: "" })
     else go({ step: "root" })
   }, [step, go])
 
@@ -214,7 +220,7 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
             hint: "external API",
             icon: <Plug className="h-3.5 w-3.5 text-[#70AEFF]" />,
             drills: true,
-            select: () => go({ step: "connectors", folder: "" }),
+            select: () => go({ step: "connectors", groupId: "", groupName: "" }),
           },
         ]
         break
@@ -309,36 +315,34 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
         break
       }
       case "connectors": {
-        const { folder } = step
-        const connectorItem = (c: Connector, showFolder: boolean): Item => ({
+        const groupName = new Map(groups.map((g) => [g.id, g.name]))
+        const connectorItem = (c: Connector, showGroup: boolean): Item => ({
           key: c.id,
           label: c.name,
-          hint: showFolder && c.folder ? `${c.folder} · ${c.kind}` : c.kind,
+          hint: showGroup && groupName.has(c.group_id) ? `${groupName.get(c.group_id)} · ${c.kind}` : c.kind,
           icon: <AttachmentIcon a={{ kind: "connector", id: c.id, name: c.name, connectorKind: c.kind }} />,
           select: () => onPick({ kind: "connector", id: c.id, name: c.name, connectorKind: c.kind }),
         })
         const list = connectors ?? []
         if (query.trim()) {
-          // Searching looks in every folder.
+          // Searching looks in every group.
           all = [backItem, ...list.map((c) => connectorItem(c, true))]
           break
         }
-        const prefix = folder ? folder + "/" : ""
-        const subfolders = new Set<string>()
-        for (const c of list) {
-          const f = c.folder ?? ""
-          if (f.startsWith(prefix) && f !== folder) subfolders.add(f.slice(prefix.length).split("/")[0])
+        if (step.groupId) {
+          all = [backItem, ...list.filter((c) => c.group_id === step.groupId).map((c) => connectorItem(c, false))]
+          break
         }
         all = [
           backItem,
-          ...[...subfolders].sort((a, b) => a.localeCompare(b)).map<Item>((name) => ({
-            key: `folder:${prefix}${name}`,
-            label: name,
-            icon: <Folder className="h-3.5 w-3.5 text-amber-500" />,
+          ...groups.map<Item>((g) => ({
+            key: `group:${g.id}`,
+            label: g.name,
+            icon: <Layers className="h-3.5 w-3.5 text-[#70AEFF]" />,
             drills: true,
-            select: () => go({ step: "connectors", folder: prefix + name }),
+            select: () => go({ step: "connectors", groupId: g.id, groupName: g.name }),
           })),
-          ...list.filter((c) => (c.folder ?? "") === folder).map((c) => connectorItem(c, false)),
+          ...list.filter((c) => !groupName.has(c.group_id)).map((c) => connectorItem(c, false)),
         ]
         break
       }
@@ -346,7 +350,7 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
     const q = query.trim().toLowerCase()
     if (!q) return all
     return all.filter((i) => i.fixed || i.label.toLowerCase().includes(q))
-  }, [step, recent, allNodes, containers, entries, connectors, query, back, go, onPick])
+  }, [step, recent, allNodes, containers, entries, connectors, groups, query, back, go, onPick])
 
   const selectable = items.filter((i) => !i.disabled)
   // Highlight the first real choice rather than "Back".
@@ -414,7 +418,7 @@ export const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>
       title = `${step.nodeName}:${step.dir}`
       break
     case "connectors":
-      title = step.folder ? `Connectors / ${step.folder}` : "Choose a connector"
+      title = step.groupId ? `Connectors / ${step.groupName}` : "Choose a connector"
       break
   }
 

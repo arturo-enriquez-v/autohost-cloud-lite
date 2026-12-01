@@ -9,9 +9,8 @@ import {
   readJSONBody,
 } from "@/lib/features/connectors/fetch/connectors.server";
 
-export async function GET(req: Request) {
-  const projectId = new URL(req.url).searchParams.get("project_id");
-  return proxyConnectorCall((token) => listConnectorVariablesBackend(token, projectId), "Failed to load variables");
+export async function GET() {
+  return proxyConnectorCall((token) => listConnectorVariablesBackend(token), "Failed to load variables");
 }
 
 export async function POST(req: Request) {
