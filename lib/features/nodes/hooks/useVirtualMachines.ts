@@ -59,17 +59,8 @@ export function useVirtualMachines(nodeId: string) {
       if (action === "destroy") {
         setVms((prev) => prev.filter((v) => v.id !== vmId));
       } else {
-        setVms((prev) =>
-          prev.map((v) => {
-            if (v.id === vmId) {
-              return {
-                ...v,
-                status: action === "start" ? "running" : action === "stop" ? "stopped" : v.status,
-              };
-            }
-            return v;
-          })
-        );
+        // The API sets starting/stopping and the host's result sets the final status: reload it.
+        await fetchAll(false);
       }
       setTimeout(() => fetchAll(false), 2000);
     },

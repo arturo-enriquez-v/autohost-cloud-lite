@@ -527,7 +527,7 @@ export interface HypervisorResponse {
 
 // ─── Virtual Machines ────────────────────────────────────────────────────────
 
-export type VMStatus = "provisioning" | "running" | "stopped" | "error" | 'creating';
+export type VMStatus = "creating" | "provisioning" | "running" | "starting" | "stopping" | "stopped" | "error";
 
 export interface VirtualMachine {
   id: string;

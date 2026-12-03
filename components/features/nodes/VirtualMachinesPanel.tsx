@@ -53,10 +53,12 @@ function getStatusBadge(status: VMStatus) {
       )
     case "creating":
     case "provisioning":
+    case "starting":
+    case "stopping":
       return (
         <Badge variant="outline" className="bg-amber-500/15 text-amber-500 border-amber-500/30 gap-1.5 font-medium">
           <RefreshCw className="h-3 w-3 animate-spin" />
-          {status === "creating" ? "Creating" : "Provisioning"}
+          {{ creating: "Creating", provisioning: "Provisioning", starting: "Starting", stopping: "Stopping" }[status]}
         </Badge>
       )
     case "stopped":
