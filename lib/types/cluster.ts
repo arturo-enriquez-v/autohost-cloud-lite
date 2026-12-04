@@ -6,6 +6,8 @@ export interface Cluster {
   overlay_network: string;
   created_at: string;
   updated_at: string;
+  /** Email of the owner; admins also get other users' clusters. */
+  owner_email?: string;
 }
 
 export interface ClusterNode {

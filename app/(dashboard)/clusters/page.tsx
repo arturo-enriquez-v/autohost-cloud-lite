@@ -7,9 +7,11 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/PageHeader"
+import { useCurrentUser } from "@/lib/context/current-user-context";
 
 export default function ClustersPage() {
   const { clusters, loading, error, refresh } = useClusters();
+  const { user } = useCurrentUser();
 
   const totalNodes = clusters.reduce((acc, c) => acc + (c.nodes?.length || 0), 0);
   const totalServices = clusters.reduce((acc, c) => acc + (c.services?.length || 0), 0);
@@ -127,6 +129,12 @@ export default function ClustersPage() {
                       <CardDescription className="text-xs mt-1">
                         Overlay Network: <code className="text-xs bg-muted px-1.5 py-0.5 rounded">{item.cluster.overlay_network}</code>
                       </CardDescription>
+                      {/* Admins also list other users' clusters: say whose it is. */}
+                      {user && item.cluster.user_id !== user.uid && (
+                        <CardDescription className="text-xs mt-1">
+                          Owner: <span className="text-foreground">{item.cluster.owner_email || item.cluster.user_id}</span>
+                        </CardDescription>
+                      )}
                     </div>
                   </div>
                 </CardHeader>
