@@ -85,7 +85,7 @@ export default function PublicSharePortalPage({
   // Public metadata before password unlock
   const [infoLoading, setInfoLoading] = useState(true)
   const [notFoundError, setNotFoundError] = useState<string | null>(null)
-  const [shareTitle, setShareTitle] = useState<string>("Carpeta Compartida")
+  const [shareTitle, setShareTitle] = useState<string>("Shared Folder")
   const [nodeName, setNodeName] = useState<string>("")
 
   // Password gate state
@@ -125,10 +125,10 @@ export default function PublicSharePortalPage({
         const res = await fetch(`/api/public-shares/${encodeURIComponent(shareId)}?mode=info`)
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          setNotFoundError(data.error || "Este enlace compartido no existe o ha expirado.")
+          setNotFoundError(data.error || "This shared link does not exist or has expired.")
           return
         }
-        setShareTitle(data.title || "Carpeta Compartida")
+        setShareTitle(data.title || "Shared Folder")
         setNodeName(data.node_name || "")
 
         // Check if session storage has an active token for this shareId
@@ -139,7 +139,7 @@ export default function PublicSharePortalPage({
           if (savedPerm) setPermission(savedPerm)
         }
       } catch {
-        setNotFoundError("No se pudo conectar con el servidor.")
+        setNotFoundError("Could not connect to the server.")
       } finally {
         setInfoLoading(false)
       }
@@ -162,11 +162,11 @@ export default function PublicSharePortalPage({
         if (res.status === 401) {
           sessionStorage.removeItem(`ah_share_token_${shareId}`)
           setShareToken(null)
-          setUnlockError("La sesión expiró. Ingresa la contraseña nuevamente.")
+          setUnlockError("The session expired. Enter the password again.")
           return
         }
         if (!res.ok) {
-          throw new Error(data.error || "No se pudieron cargar los archivos")
+          throw new Error(data.error || "Could not load the files")
         }
         setEntries(Array.isArray(data.entries) ? data.entries : [])
         setCurrentPath(data.current_path || pathToLoad || "/")
@@ -174,7 +174,7 @@ export default function PublicSharePortalPage({
           setPermission(data.permission as SharePermission)
         }
       } catch (err) {
-        setFilesError(err instanceof Error ? err.message : "Error al leer carpeta")
+        setFilesError(err instanceof Error ? err.message : "Could not read the folder")
       } finally {
         setFilesLoading(false)
       }
@@ -204,7 +204,7 @@ export default function PublicSharePortalPage({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.token) {
-        throw new Error(data.error || "Contraseña incorrecta")
+        throw new Error(data.error || "Incorrect password")
       }
       const perm = (data.share?.permission || "read") as SharePermission
       sessionStorage.setItem(`ah_share_token_${shareId}`, data.token)
@@ -213,7 +213,7 @@ export default function PublicSharePortalPage({
       setShareToken(data.token)
       setPasswordInput("")
     } catch (err) {
-      setUnlockError(err instanceof Error ? err.message : "Contraseña incorrecta")
+      setUnlockError(err instanceof Error ? err.message : "Incorrect password")
     } finally {
       setUnlocking(false)
     }
