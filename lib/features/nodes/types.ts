@@ -135,7 +135,8 @@ export interface ContainerMetricHistoryPoint {
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
 export type JobStatus = "pending" | "running" | "completed" | "failed";
-export type JobCommandType = "default" | "custom";
+/** Command types of the API (`CommandType` in the spec); installs and swarm jobs are created by the API. */
+export type JobCommandType = "default" | "custom" | "install_app" | "swarm";
 
 export interface JobBackendResponse {
   id: string;
@@ -196,7 +197,7 @@ export type ContainerAction = "start" | "stop" | "restart" | "remove" | "stats";
 
 // ─── Node commands ────────────────────────────────────────────────────────────
 
-export type CommandType = "default" | "custom";
+export type CommandType = JobCommandType;
 
 export interface NodeCommandBackendResponse {
   id: string;
