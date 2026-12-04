@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import type { ContainerMetricHistoryPoint, MetricRange } from "@/lib/features/nodes/types";
 import { METRIC_RANGE_CONFIG } from "@/lib/features/nodes/types";
 import { fetchContainerMetricsHistory } from "@/lib/features/nodes/api";
-
-const REFRESH_INTERVAL_MS = 30_000;
 
 export function useContainerMetrics(
   nodeId: string,
@@ -17,7 +16,6 @@ export function useContainerMetrics(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchMetrics = useCallback(async () => {
     if (!nodeId || !containerNameOrId || !enabled) return;
@@ -34,15 +32,13 @@ export function useContainerMetrics(
     }
   }, [nodeId, containerNameOrId, range, enabled]);
 
+  const active = enabled && Boolean(nodeId) && Boolean(containerNameOrId);
   useEffect(() => {
-    if (!enabled || !nodeId || !containerNameOrId) return;
+    if (!active) return;
     setIsLoading(true);
     fetchMetrics();
-    intervalRef.current = setInterval(fetchMetrics, REFRESH_INTERVAL_MS);
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [fetchMetrics, enabled, nodeId, containerNameOrId]);
+  }, [fetchMetrics, active]);
+  useVisibleInterval(fetchMetrics, active ? METRIC_RANGE_CONFIG[range].refreshMs : null);
 
   return { points, isLoading, error, lastUpdated, refresh: fetchMetrics, rangeConfig: METRIC_RANGE_CONFIG };
 }

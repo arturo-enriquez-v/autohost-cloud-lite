@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { toast } from "sonner";
 import type { BackupConfig, BackupRecord } from "@/lib/api/backups";
 import { parseCron, buildCron } from "../utils";
@@ -225,15 +226,7 @@ export function useContainerBackups({
 
   // Auto-refresh every 3s ONLY while any backup is actively in 'running' status
   const hasRunning = records.some((r) => r.status === "running");
-  useEffect(() => {
-    if (!hasRunning) return;
-
-    const interval = setInterval(() => {
-      loadRecords();
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [hasRunning, loadRecords]);
+  useVisibleInterval(loadRecords, hasRunning ? 3000 : null);
 
   const handleScheduleChange = (
     interval: "daily" | "weekly" | "monthly",

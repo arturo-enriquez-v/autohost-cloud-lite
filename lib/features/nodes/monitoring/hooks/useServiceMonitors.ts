@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import type { MetricRange } from "@/lib/features/nodes/types";
 import type {
   AutoHealEvent,
@@ -44,11 +45,8 @@ export function useServiceMonitors(nodeId: string) {
     refresh(false).then(() => {
       initialLoadDone.current = true;
     });
-    const interval = setInterval(() => {
-      if (!document.hidden) refresh(true);
-    }, 10_000);
-    return () => clearInterval(interval);
   }, [refresh]);
+  useVisibleInterval(() => refresh(true), 10_000);
 
   const create = useCallback(
     async (payload: UpsertServiceMonitorPayload): Promise<ServiceMonitor> => {
@@ -112,9 +110,8 @@ export function useUptimeHistory(nodeId: string, monitorId: string | null) {
 
   useEffect(() => {
     fetchPoints(true);
-    const interval = setInterval(() => fetchPoints(false), 60_000);
-    return () => clearInterval(interval);
   }, [fetchPoints]);
+  useVisibleInterval(() => fetchPoints(false), monitorId ? 60_000 : null);
 
   return { points, isLoading };
 }

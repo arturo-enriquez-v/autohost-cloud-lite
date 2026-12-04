@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import {
   Cloud,
   Check,
@@ -202,11 +203,7 @@ export function CloudflareTunnelCard({ defaultNodeId }: CloudflareTunnelCardProp
   }, [fetchStatus]);
 
   // Poll faster while waiting for 1-click browser login to finish
-  useEffect(() => {
-    if (!status?.login_in_process) return;
-    const interval = setInterval(fetchStatus, 2500);
-    return () => clearInterval(interval);
-  }, [status?.login_in_process, fetchStatus]);
+  useVisibleInterval(fetchStatus, status?.login_in_process ? 2500 : null);
 
   // When user selects a container, auto-fill port and suggest subdomain
   const handleSelectContainer = (containerId: string) => {

@@ -118,10 +118,11 @@ export interface LiveMetric {
 
 export type MetricRange = "1d" | "7d" | "30d";
 
-export const METRIC_RANGE_CONFIG: Record<MetricRange, { days: number; bucket: string; label: string }> = {
-  "1d": { days: 1, bucket: "minute", label: "Last 24h" },
-  "7d": { days: 7, bucket: "hour", label: "Last 7 days" },
-  "30d": { days: 30, bucket: "day", label: "Last 30 days" },
+/** `refreshMs`: how often the history is reloaded; a new point appears once per bucket at most. */
+export const METRIC_RANGE_CONFIG: Record<MetricRange, { days: number; bucket: string; label: string; refreshMs: number }> = {
+  "1d": { days: 1, bucket: "minute", label: "Last 24h", refreshMs: 30_000 },
+  "7d": { days: 7, bucket: "hour", label: "Last 7 days", refreshMs: 5 * 60_000 },
+  "30d": { days: 30, bucket: "day", label: "Last 30 days", refreshMs: 30 * 60_000 },
 };
 
 export interface ContainerMetricHistoryPoint {

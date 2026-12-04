@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import type { Node } from "@/lib/types";
 import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service";
 import { MarketplaceService } from "../services/marketplace.service";
@@ -77,13 +78,9 @@ export function useMarketplace() {
 
     // Refresh while an install runs, so the card shows when it finishes or why it failed.
     const installing = installed.some((i) => i.status === "installing");
-    useEffect(() => {
-        if (!installing) return;
-        const id = setInterval(() => {
-            fetchInstalled(nodes).then(setInstalled);
-        }, INSTALL_POLL_MS);
-        return () => clearInterval(id);
-    }, [installing, nodes]);
+    useVisibleInterval(() => {
+        fetchInstalled(nodes).then(setInstalled);
+    }, installing ? INSTALL_POLL_MS : null);
 
     return {
         apps,

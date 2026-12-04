@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect, useCallback } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import {
   ReactFlow,
   Background,
@@ -268,13 +269,7 @@ export function ClusterTopologyGraph({ clusterData, onRefresh }: ClusterTopology
   }, [nodeIdsStr]);
 
   // Periodic metadata refresh every 15 seconds if live is enabled
-  useEffect(() => {
-    if (!liveAutoRefresh || !onRefresh) return;
-    const interval = setInterval(() => {
-      onRefresh();
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [liveAutoRefresh, onRefresh]);
+  useVisibleInterval(() => onRefresh?.(), liveAutoRefresh && onRefresh ? 15_000 : null);
 
   const { nodes, edges } = useMemo(() => {
     const rawNodes = clusterData?.nodes || [];
