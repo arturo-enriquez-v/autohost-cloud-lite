@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { useNotifications } from "@/lib/context/notifications-context"
 import { useOptionalAssistantUI } from "@/lib/context/assistant-context"
 import { cn } from "@/lib/utils"
+import { telegramHtmlToText } from "@/lib/utils/telegram-text"
 
 function formatTimeAgo(dateStr: string): string {
   try {
@@ -77,7 +78,7 @@ export function NotificationBell() {
       id: `alert-${a.id}`,
       originalId: a.id,
       kind: "alert" as const,
-      title: a.message || `Alert: ${a.alert_type}`,
+      title: telegramHtmlToText(a.message) || `Alert: ${a.alert_type}`,
       subtitle: a.node_name ? `Node: ${a.node_name}` : undefined,
       badgeText: a.alert_type.toUpperCase(),
       severity: a.alert_type === "offline" || a.alert_type === "disk" || a.alert_type === "backup" ? "critical" : "warning",

@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { AlertIcon } from "./AlertIcon";
 import type { AlertEvent, AlertEventType } from "@/lib/features/alerts/interfaces/alert";
+import { telegramHtmlToText } from "@/lib/utils/telegram-text";
 
 const ALERT_LABELS: Record<AlertEventType, string> = {
   offline: "Offline",
@@ -31,10 +32,6 @@ function formatRelative(iso: string): string {
   return `${days} day${days !== 1 ? "s" : ""} ago`;
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, "");
-}
-
 export function AlertItem({ event }: { event: AlertEvent }) {
   return (
     <div className="flex items-start gap-4 rounded-lg border border-border bg-card p-4 transition-colors hover:bg-accent/50">
@@ -58,7 +55,7 @@ export function AlertItem({ event }: { event: AlertEvent }) {
             </span>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">{stripHtml(event.message)}</p>
+        <p className="text-sm text-muted-foreground">{telegramHtmlToText(event.message)}</p>
       </div>
     </div>
   );
