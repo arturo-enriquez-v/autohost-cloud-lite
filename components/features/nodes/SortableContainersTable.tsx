@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import type { DockerContainer } from "@/lib/types"
 import { containerPorts, statusWithoutPorts } from "@/lib/features/nodes/containers/ports"
-import type { ContainerAction } from "@/lib/features/nodes/containers/hooks/useContainers"
+import type { ContainerAction } from "@/lib/features/nodes/types"
 import { useRouter } from "next/navigation"
 import { fetchContainerSettings, saveContainerSettings } from "@/lib/features/nodes/api"
 import { useNodePermissions } from "@/lib/features/users/hooks/usePermissions"
