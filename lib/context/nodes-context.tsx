@@ -6,26 +6,25 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
 import type { Node } from "@/lib/features/nodes/types";
 import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 
+/** How often the node list is refreshed on pages that show every node's metrics (dashboard, node list). */
+const METRICS_REFRESH_MS = 10_000;
 /**
- * Paths where node-metrics polling is meaningful (dashboard home, nodes list,
- * node detail and its sub-pages).  On every other route the interval is
- * paused to avoid continuous /v1/nodes/with-metrics requests.
+ * Elsewhere the list only feeds names, statuses and permissions (the node page gets its live metrics over
+ * SSE), so it is refreshed slowly.
  */
-function useIsMetricsPage(): boolean {
+const BACKGROUND_REFRESH_MS = 60_000;
+
+function useRefreshInterval(): number {
   const pathname = usePathname();
-  return (
-    pathname === "/" ||
-    pathname === "/nodes" ||
-    pathname.startsWith("/node/") ||
-    pathname.startsWith("/files") ||
-    pathname.startsWith("/networking")
-  );
+  return pathname === "/" || pathname === "/nodes" ? METRICS_REFRESH_MS : BACKGROUND_REFRESH_MS;
 }
 
 interface NodesContextValue {
@@ -41,44 +40,54 @@ interface NodesContextValue {
 const NodesContext = createContext<NodesContextValue | null>(null);
 
 /**
- * Provides a single shared polling interval (10 s) for node data across the
- * entire dashboard. All components that call useNodes() share this one instance,
- * eliminating the N×10 s duplicate API calls that occurred when each component
- * instantiated its own hook.
+ * Holds the node list for the whole dashboard: every component that calls useNodes() shares one request
+ * and one timer. It refreshes every 10 s where metrics are shown and every 60 s elsewhere, never while the
+ * tab is hidden, and never runs two requests at once.
  */
 export function NodesProvider({ children }: { children: ReactNode }) {
   const [allNodes, setAllNodes] = useState<Node[]>([]);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const isMetricsPage = useIsMetricsPage();
+  const refreshMs = useRefreshInterval();
+  const inFlight = useRef<Promise<void> | null>(null);
+  const loadedAt = useRef(0);
 
-  const load = useCallback(async (showUpdating = false) => {
-    try {
-      if (showUpdating) setIsUpdating(true);
-      const data = await NodesService.getNodesWithMetrics();
-      setAllNodes(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load nodes");
-    } finally {
-      setIsLoading(false);
-      setIsUpdating(false);
-    }
+  const load = useCallback((showUpdating = false): Promise<void> => {
+    // A refresh asked for while a request is running shares it instead of sending another.
+    if (inFlight.current) return inFlight.current;
+    if (showUpdating) setIsUpdating(true);
+    inFlight.current = (async () => {
+      try {
+        const data = await NodesService.getNodesWithMetrics();
+        setAllNodes(data);
+        setError(null);
+        loadedAt.current = Date.now();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load nodes");
+      } finally {
+        setIsLoading(false);
+        setIsUpdating(false);
+        inFlight.current = null;
+      }
+    })();
+    return inFlight.current;
   }, []);
 
-  // Single effect: always loads once on mount, then polls every 10 s only on
-  // metrics pages.  Merging the two effects avoids the double-request that
-  // occurred when isMetricsPage was true at mount (both effects fired).
   useEffect(() => {
-    load();                        // initial load — always
-    if (!isMetricsPage) return;
-    const interval = setInterval(() => load(true), 10_000);
-    return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMetricsPage]);             // intentionally omit `load` — stable callback
+    load();
+  }, [load]);
 
-  const refresh = useCallback(() => load(true), [load]);
+  // Moving to a page that refreshes faster reloads at once only when the data is older than its interval.
+  useEffect(() => {
+    if (loadedAt.current && Date.now() - loadedAt.current >= refreshMs) load(true);
+  }, [refreshMs, load]);
+
+  useVisibleInterval(() => load(true), refreshMs);
+
+  const refresh = useCallback(() => {
+    load(true);
+  }, [load]);
 
   const updateNode = useCallback(
     async (nodeId: string, hostname: string): Promise<void> => {
