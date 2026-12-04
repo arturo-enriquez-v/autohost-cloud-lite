@@ -24,6 +24,8 @@ export interface MarketplaceApp {
   app_name: string;
   job_id?: string;
   status: "installing" | "running" | "failed";
+  /** End of the install job's error, only when status is "failed". */
+  error?: string;
   created_at: string;
   updated_at: string;
 }

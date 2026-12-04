@@ -6,6 +6,23 @@ import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service"
 import { MarketplaceService } from "../services/marketplace.service";
 import type { AppCatalogEntry, DeployAppResponse, MarketplaceApp } from "../interfaces/marketplace";
 
+/** Installed apps of every node; a node that fails to answer is skipped. */
+async function fetchInstalled(nodes: Node[]): Promise<MarketplaceApp[]> {
+    const perNode = await Promise.all(
+        nodes.map(async (node) => {
+            try {
+                return (await MarketplaceService.getAppsByNode(node.id)) as MarketplaceApp[];
+            } catch {
+                return [];
+            }
+        }),
+    );
+    return perNode.flat();
+}
+
+/** How often the installed apps are refreshed while an install is in progress. */
+const INSTALL_POLL_MS = 5000;
+
 export function useMarketplace() {
     const [apps, setApps] = useState<AppCatalogEntry[]>([]);
     const [nodes, setNodes] = useState<Node[]>([]);
@@ -26,19 +43,7 @@ export function useMarketplace() {
 
             setApps(appsData);
             setNodes(nodesData);
-
-            const allInstalled: MarketplaceApp[] = [];
-            await Promise.all(
-                nodesData.map(async (node) => {
-                    try {
-                        const data: MarketplaceApp[] = await MarketplaceService.getAppsByNode(node.id);
-                        allInstalled.push(...data);
-                    } catch {
-                        // ignore per-node errors
-                    }
-                })
-            );
-            setInstalled(allInstalled);
+            setInstalled(await fetchInstalled(nodesData));
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unexpected error");
         } finally {
@@ -54,15 +59,26 @@ export function useMarketplace() {
     );
 
     function handleDeploySuccess() {
+        const name = selectedApp?.display_name ?? "The app";
         setSelectedApp(null);
-        setSuccessMsg("App deployment started! Check the job status for updates.");
-        load();
-        setTimeout(() => setSuccessMsg(null), 5000);
+        setSuccessMsg(`${name} is being installed. Its status and any error show on its card.`);
+        fetchInstalled(nodes).then(setInstalled);
+        setTimeout(() => setSuccessMsg(null), 8000);
     }
 
     useEffect(() => {
         load();
     }, [load]);
+
+    // Refresh while an install runs, so the card shows when it finishes or why it failed.
+    const installing = installed.some((i) => i.status === "installing");
+    useEffect(() => {
+        if (!installing) return;
+        const id = setInterval(() => {
+            fetchInstalled(nodes).then(setInstalled);
+        }, INSTALL_POLL_MS);
+        return () => clearInterval(id);
+    }, [installing, nodes]);
 
     return {
         apps,

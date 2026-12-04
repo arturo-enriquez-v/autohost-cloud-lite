@@ -20,6 +20,11 @@ export default function MarketplacePage() {
     handleDeploySuccess,
   } = useMarketplace();
 
+  const nodeName = (id: string) => {
+    const n = nodes.find((node) => node.id === id);
+    return n?.hostname || n?.name || id.slice(0, 8);
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-[50vh]">
@@ -70,6 +75,7 @@ export default function MarketplacePage() {
               key={app.name}
               app={app}
               installedOn={installed.filter((i) => i.app_name === app.name)}
+              nodeName={nodeName}
               onInstall={() => setSelectedApp(app)}
             />
           ))}

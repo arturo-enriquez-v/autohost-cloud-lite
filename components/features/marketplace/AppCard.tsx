@@ -38,10 +38,12 @@ export function statusBadge(status: MarketplaceApp["status"]) {
 interface AppCardProps {
   app: AppCatalogEntry;
   installedOn: MarketplaceApp[];
+  /** Name to show for a node ID. */
+  nodeName: (nodeId: string) => string;
   onInstall: () => void;
 }
 
-export function AppCard({ app, installedOn, onInstall }: AppCardProps) {
+export function AppCard({ app, installedOn, nodeName, onInstall }: AppCardProps) {
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-3">
@@ -61,17 +63,28 @@ export function AppCard({ app, installedOn, onInstall }: AppCardProps) {
       {installedOn.length > 0 && (
         <div className="mt-3 space-y-1">
           <p className="text-xs font-medium text-muted-foreground">Installed on:</p>
-          <div className="flex flex-wrap gap-1">
+          <div className="space-y-1.5">
             {installedOn.map((inst) => (
-              <div key={inst.id} className="flex items-center gap-1">
-                {inst.status === "running" ? (
-                  <CheckCircle2 className="h-3 w-3 text-green-500" />
-                ) : inst.status === "failed" ? (
-                  <XCircle className="h-3 w-3 text-destructive" />
-                ) : (
-                  <Loader2 className="h-3 w-3 animate-spin text-yellow-500" />
+              <div key={inst.id} className="space-y-1">
+                <div className="flex items-center gap-1.5">
+                  {inst.status === "running" ? (
+                    <CheckCircle2 className="h-3 w-3 shrink-0 text-green-500" />
+                  ) : inst.status === "failed" ? (
+                    <XCircle className="h-3 w-3 shrink-0 text-destructive" />
+                  ) : (
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-yellow-500" />
+                  )}
+                  <span className="truncate text-xs text-foreground">{nodeName(inst.node_id)}</span>
+                  {statusBadge(inst.status)}
+                </div>
+                {inst.status === "failed" && inst.error && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-destructive">Why it failed</summary>
+                    <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-mono text-[11px] text-muted-foreground">
+                      {inst.error}
+                    </pre>
+                  </details>
                 )}
-                {statusBadge(inst.status)}
               </div>
             ))}
           </div>
