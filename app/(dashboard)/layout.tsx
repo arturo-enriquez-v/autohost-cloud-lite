@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Header, Sidebar } from "@/components/layout"
 import { ProjectProvider } from "@/lib/context/project-context"
 import { NodesProvider } from "@/lib/context/nodes-context"
+import { EventsProvider } from "@/lib/context/events-context"
 import { NotificationsProvider } from "@/lib/context/notifications-context"
 import { CurrentUserProvider } from "@/lib/context/current-user-context"
 import { useTokenRefresh } from "@/lib/hooks/useTokenRefresh"
@@ -22,6 +23,7 @@ export default function DashboardLayout({
 
   return (
     <CurrentUserProvider>
+    <EventsProvider>
     <ProjectProvider>
       <NodesProvider>
         <NotificationsProvider>
@@ -55,6 +57,7 @@ export default function DashboardLayout({
         </NotificationsProvider>
       </NodesProvider>
     </ProjectProvider>
+    </EventsProvider>
     </CurrentUserProvider>
   )
 }
