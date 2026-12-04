@@ -13,18 +13,24 @@ import { usePathname } from "next/navigation";
 import type { Node } from "@/lib/features/nodes/types";
 import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 
 /** How often the node list is refreshed on pages that show every node's metrics (dashboard, node list). */
 const METRICS_REFRESH_MS = 10_000;
 /**
  * Elsewhere the list only feeds names, statuses and permissions (the node page gets its live metrics over
- * SSE), so it is refreshed slowly.
+ * SSE), so it is refreshed slowly; while the event stream is connected, agents connecting and
+ * disconnecting arrive as events and the timer is only a safety net.
  */
 const BACKGROUND_REFRESH_MS = 60_000;
+const BACKGROUND_REFRESH_WITH_EVENTS_MS = 5 * 60_000;
+/** Events often come in bursts (several nodes reconnecting after an API restart): reload once. */
+const EVENT_RELOAD_DELAY_MS = 1_000;
 
-function useRefreshInterval(): number {
+function useRefreshInterval(eventsConnected: boolean): number {
   const pathname = usePathname();
-  return pathname === "/" || pathname === "/nodes" ? METRICS_REFRESH_MS : BACKGROUND_REFRESH_MS;
+  if (pathname === "/" || pathname === "/nodes") return METRICS_REFRESH_MS;
+  return eventsConnected ? BACKGROUND_REFRESH_WITH_EVENTS_MS : BACKGROUND_REFRESH_MS;
 }
 
 interface NodesContextValue {
@@ -49,7 +55,8 @@ export function NodesProvider({ children }: { children: ReactNode }) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const refreshMs = useRefreshInterval();
+  const eventsConnected = useEventsConnected();
+  const refreshMs = useRefreshInterval(eventsConnected);
   const inFlight = useRef<Promise<void> | null>(null);
   const loadedAt = useRef(0);
 
@@ -84,6 +91,20 @@ export function NodesProvider({ children }: { children: ReactNode }) {
   }, [refreshMs, load]);
 
   useVisibleInterval(() => load(true), refreshMs);
+
+  // A node connected or disconnected, or the stream reconnected after missing events: reload the list.
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useAppEvents((e) => {
+    if (e.type !== "node.status" && e.type !== "resync") return;
+    if (reloadTimer.current) return;
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      load(true);
+    }, EVENT_RELOAD_DELAY_MS);
+  });
+  useEffect(() => () => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+  }, []);
 
   const refresh = useCallback(() => {
     load(true);

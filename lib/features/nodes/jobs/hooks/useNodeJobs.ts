@@ -4,14 +4,15 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { Job, JobCommandType } from "../interfaces/job";
 import { JobService } from "../services/job.service";
 import { pollJob } from "../pollJob";
+import { useAppEvents } from "@/lib/context/events-context";
 
 export function useNodeJobs(nodeId: string) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchJobs = useCallback(async () => {
-    setIsLoading(true);
+  const fetchJobs = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const data = await JobService.getJobsByNode(nodeId);
@@ -28,7 +29,13 @@ export function useNodeJobs(nodeId: string) {
     fetchJobs();
   }, [fetchJobs]);
 
-  return { jobs, isLoading, error, refresh: fetchJobs };
+  // A job of this node finished: show its new status without a reload button.
+  useAppEvents((e) => {
+    if ((e.type === "job.updated" && e.node_id === nodeId) || e.type === "resync") fetchJobs(true);
+  });
+
+  const refresh = useCallback(() => fetchJobs(), [fetchJobs]);
+  return { jobs, isLoading, error, refresh };
 }
 
 /**

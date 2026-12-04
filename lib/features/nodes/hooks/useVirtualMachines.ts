@@ -3,11 +3,18 @@
 import { useState, useEffect, useCallback } from "react";
 import type { VirtualMachine, CreateVMRequest, HypervisorResponse, VMStatus } from "../types";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import { fetchHypervisorInfo, fetchNodeVMs, createVM, actionVM, deleteVM } from "../api";
 
 /** VM states that end on their own (the host or the guest reports back), so the list is worth reloading. */
 const TRANSITIONAL: ReadonlySet<VMStatus> = new Set(["creating", "provisioning", "starting", "stopping"]);
 const VM_POLL_MS = 8000;
+/**
+ * With the event stream connected, a VM's create/start/stop result arrives as a job event on its host and
+ * its enrollment as the guest node connecting; the slow poll only catches what has no event (e.g. a
+ * provisioning timeout).
+ */
+const VM_POLL_WITH_EVENTS_MS = 60_000;
 
 export function useVirtualMachines(nodeId: string) {
   const [hypervisor, setHypervisor] = useState<HypervisorResponse | null>(null);
@@ -40,7 +47,16 @@ export function useVirtualMachines(nodeId: string) {
 
   // Poll only while a VM is changing state; a stable list does not change by itself.
   const changing = vms.some((v) => TRANSITIONAL.has(v.status));
-  useVisibleInterval(() => fetchAll(false), changing ? VM_POLL_MS : null);
+  const eventsConnected = useEventsConnected();
+  useVisibleInterval(() => fetchAll(false), changing ? (eventsConnected ? VM_POLL_WITH_EVENTS_MS : VM_POLL_MS) : null);
+  useAppEvents((e) => {
+    const relevant =
+      e.type === "resync" ||
+      (e.type === "job.updated" && e.node_id === nodeId) ||
+      // A guest VM enrolling is a new node connecting.
+      (e.type === "node.status" && changing);
+    if (relevant) fetchAll(false);
+  });
 
   const handleCreate = useCallback(
     async (payload: CreateVMRequest) => {

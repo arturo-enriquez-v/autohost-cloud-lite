@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import type { Node } from "@/lib/types";
 import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service";
 import { MarketplaceService } from "../services/marketplace.service";
@@ -78,9 +79,16 @@ export function useMarketplace() {
 
     // Refresh while an install runs, so the card shows when it finishes or why it failed.
     const installing = installed.some((i) => i.status === "installing");
+    // With the event stream connected, the install's job result arrives as an event: no polling then.
+    const eventsConnected = useEventsConnected();
     useVisibleInterval(() => {
         fetchInstalled(nodes).then(setInstalled);
-    }, installing ? INSTALL_POLL_MS : null);
+    }, installing && !eventsConnected ? INSTALL_POLL_MS : null);
+    useAppEvents((e) => {
+        const relevant =
+            (e.type === "job.updated" && e.data.command_type === "install_app") || (e.type === "resync" && installing);
+        if (relevant) fetchInstalled(nodes).then(setInstalled);
+    });
 
     return {
         apps,
