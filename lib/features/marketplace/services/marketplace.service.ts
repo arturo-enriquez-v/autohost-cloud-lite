@@ -9,8 +9,8 @@ export const MarketplaceService = {
         return res.json();
     },
 
-    async deployApp(nodeId: string, appName: string, envVars: Record<string, string>) {
-        const res = await fetchDeployApp(nodeId, appName, envVars);
+    async deployApp(nodeId: string, appName: string, envVars: Record<string, string>, devices: string[] = []) {
+        const res = await fetchDeployApp(nodeId, appName, envVars, devices);
         if (!res.ok) {
             const err = await res.json().catch(() => ({ error: "Failed to deploy app" }));
             throw new Error(err.error ?? "Failed to deploy app");

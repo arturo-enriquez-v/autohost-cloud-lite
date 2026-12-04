@@ -9,8 +9,21 @@ interface InstallModalProps {
   app: AppCatalogEntry;
   nodes: Node[];
   onClose: () => void;
-  onDeploy: (nodeId: string, appName: string, envVars: Record<string, string>) => Promise<unknown>;
+  onDeploy: (
+    nodeId: string,
+    appName: string,
+    envVars: Record<string, string>,
+    devices: string[],
+  ) => Promise<unknown>;
   onSuccess: () => void;
+}
+
+/** Device mappings typed one per line (or separated by commas or spaces). */
+function parseDevices(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map((d) => d.trim())
+    .filter(Boolean);
 }
 
 export function InstallModal({ app, nodes, onClose, onDeploy, onSuccess }: InstallModalProps) {
@@ -23,6 +36,7 @@ export function InstallModal({ app, nodes, onClose, onDeploy, onSuccess }: Insta
     });
     return init;
   });
+  const [devicesText, setDevicesText] = useState("");
   const [isDeploying, setIsDeploying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +57,7 @@ export function InstallModal({ app, nodes, onClose, onDeploy, onSuccess }: Insta
     setIsDeploying(true);
     setError(null);
     try {
-      await onDeploy(selectedNodeId, app.name, envValues);
+      await onDeploy(selectedNodeId, app.name, envValues, parseDevices(devicesText));
       onSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error");
@@ -129,6 +143,27 @@ export function InstallModal({ app, nodes, onClose, onDeploy, onSuccess }: Insta
               />
             </div>
           ))}
+
+          {/* Hardware devices */}
+          <details className="rounded-lg border border-border px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-foreground">
+              Hardware devices <span className="font-normal text-muted-foreground">(optional)</span>
+            </summary>
+            <div className="mt-2 space-y-1.5">
+              <p className="text-xs text-muted-foreground">
+                Host devices for the app&apos;s main container, one per line, e.g. <code>/dev/dri</code> for
+                hardware video transcoding or <code>/dev/ttyUSB0</code> for a USB dongle. Allowed: GPUs
+                (<code>/dev/dri</code>), cameras, USB serial adapters, <code>/dev/net/tun</code> and audio.
+              </p>
+              <textarea
+                value={devicesText}
+                onChange={(e) => setDevicesText(e.target.value)}
+                rows={2}
+                placeholder="/dev/dri"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          </details>
 
           {error && (
             <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">

@@ -52,8 +52,13 @@ export function useMarketplace() {
     }, []);
 
     const deploy = useCallback(
-        async (nodeId: string, appName: string, envVars: Record<string, string>): Promise<DeployAppResponse> => {
-            return MarketplaceService.deployApp(nodeId, appName, envVars);
+        async (
+            nodeId: string,
+            appName: string,
+            envVars: Record<string, string>,
+            devices: string[] = [],
+        ): Promise<DeployAppResponse> => {
+            return MarketplaceService.deployApp(nodeId, appName, envVars, devices);
         },
         [],
     );

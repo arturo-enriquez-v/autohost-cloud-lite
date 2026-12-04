@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { node_id?: string; app_name?: string; env_vars?: Record<string, string> };
+  let body: { node_id?: string; app_name?: string; env_vars?: Record<string, string>; devices?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -23,8 +23,16 @@ export async function POST(req: NextRequest) {
     body.node_id,
     body.app_name,
     body.env_vars ?? {},
+    Array.isArray(body.devices) ? body.devices.filter((d): d is string => typeof d === "string") : [],
     accessToken
   );
-  const data = await res.json().catch(() => ({}));
+  // Validation errors of this endpoint are plain text; keep their message for the modal.
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = res.ok ? {} : { error: text.trim() || "Failed to deploy app" };
+  }
   return NextResponse.json(data, { status: res.status });
 }
