@@ -1,21 +1,26 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import type { VirtualMachine, CreateVMRequest, HypervisorResponse } from "../types";
+import { useState, useEffect, useCallback } from "react";
+import type { VirtualMachine, CreateVMRequest, HypervisorResponse, VMStatus } from "../types";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { fetchHypervisorInfo, fetchNodeVMs, createVM, actionVM, deleteVM } from "../api";
+
+/** VM states that end on their own (the host or the guest reports back), so the list is worth reloading. */
+const TRANSITIONAL: ReadonlySet<VMStatus> = new Set(["creating", "provisioning", "starting", "stopping"]);
+const VM_POLL_MS = 8000;
 
 export function useVirtualMachines(nodeId: string) {
   const [hypervisor, setHypervisor] = useState<HypervisorResponse | null>(null);
   const [vms, setVms] = useState<VirtualMachine[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  const fetchAll = useCallback(async (isInitial = false) => {
+  /** Reloads the VMs, and the hypervisor info too when `withHypervisor` (it rarely changes). */
+  const fetchAll = useCallback(async (isInitial = false, withHypervisor = isInitial) => {
     if (isInitial) setIsLoading(true);
     try {
       const [hypData, vmData] = await Promise.all([
-        fetchHypervisorInfo(nodeId).catch(() => null),
+        withHypervisor ? fetchHypervisorInfo(nodeId).catch(() => null) : Promise.resolve(null),
         fetchNodeVMs(nodeId).catch(() => []),
       ]);
 
@@ -31,16 +36,11 @@ export function useVirtualMachines(nodeId: string) {
 
   useEffect(() => {
     fetchAll(true);
-
-    // Poll every 8 seconds if there are VMs provisioning
-    pollingRef.current = setInterval(() => {
-      fetchAll(false);
-    }, 8000);
-
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
   }, [fetchAll]);
+
+  // Poll only while a VM is changing state; a stable list does not change by itself.
+  const changing = vms.some((v) => TRANSITIONAL.has(v.status));
+  useVisibleInterval(() => fetchAll(false), changing ? VM_POLL_MS : null);
 
   const handleCreate = useCallback(
     async (payload: CreateVMRequest) => {
@@ -81,7 +81,7 @@ export function useVirtualMachines(nodeId: string) {
     vms,
     isLoading,
     error,
-    refresh: () => fetchAll(false),
+    refresh: () => fetchAll(false, true),
     createVM: handleCreate,
     actionVM: handleAction,
     deleteVM: handleDelete,

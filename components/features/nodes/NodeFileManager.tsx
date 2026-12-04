@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import {
   Folder,
   FolderPlus,
@@ -40,6 +40,7 @@ import {
 import { FolderShareDialog } from "./FolderShareDialog"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useNodePermissions } from "@/lib/features/users/hooks/usePermissions"
+import { useNodesContext } from "@/lib/context/nodes-context"
 import { PERMS } from "@/lib/features/users/permissions"
 import { Button } from "@/components/ui/button"
 import { MoveEntryDialog } from "./MoveEntryDialog"
@@ -162,7 +163,6 @@ export function NodeFileManager({
 
   // Node-to-node transfer modal state
   const [transferEntry, setTransferEntry] = useState<NodeFileEntry | null>(null)
-  const [otherNodes, setOtherNodes] = useState<TargetNodeOption[]>([])
   const [targetNodeId, setTargetNodeId] = useState<string>("")
   const [targetDestPath, setTargetDestPath] = useState<string>("/")
   const [transferring, setTransferring] = useState<boolean>(false)
@@ -239,38 +239,30 @@ export function NodeFileManager({
     [nodeId, currentPath, onPathChange]
   )
 
-  const fetchAvailableNodes = useCallback(async () => {
-    try {
-      let res = await fetch("/api/nodes", { credentials: "include" })
-      let data = res.ok ? await res.json() : null
-      if (!Array.isArray(data) || data.length === 0) {
-        res = await fetch("/api/nodes/with-metrics", { credentials: "include" })
-        data = res.ok ? await res.json() : []
-      }
-      if (Array.isArray(data)) {
-        const filtered: TargetNodeOption[] = data
-          .map((n: Record<string, unknown>) => ({
-            id: String(n.id || n.ID || ""),
-            hostname: String(n.hostname || n.name || n.Hostname || "Node"),
-            ip_vpn: n.ip_vpn ? String(n.ip_vpn) : n.ipVpn ? String(n.ipVpn) : n.IPVPN ? String(n.IPVPN) : undefined,
-            ip_local: n.ip_local ? String(n.ip_local) : n.ipLocal ? String(n.ipLocal) : n.IPLocal ? String(n.IPLocal) : undefined,
-            is_local: Boolean(n.is_local ?? n.isLocal ?? n.IsLocal),
-          }))
-          .filter((n) => Boolean(n.id) && n.id !== nodeId)
-        setOtherNodes(filtered)
-        if (filtered.length > 0) {
-          setTargetNodeId((prev) => (prev && filtered.some((f) => f.id === prev) ? prev : filtered[0].id))
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, [nodeId])
+  // The other nodes a file can be sent to come from the shared node list: no request of our own.
+  const { allNodes } = useNodesContext()
+  const otherNodes = useMemo<TargetNodeOption[]>(
+    () =>
+      allNodes
+        .filter((n) => n.id && n.id !== nodeId)
+        .map((n) => ({
+          id: n.id,
+          hostname: n.hostname || n.name || "Node",
+          ip_vpn: n.ipVpn,
+          ip_local: n.ipLocal,
+          is_local: Boolean(n.isLocal),
+        })),
+    [allNodes, nodeId]
+  )
+  useEffect(() => {
+    setTargetNodeId((prev) =>
+      prev && otherNodes.some((n) => n.id === prev) ? prev : (otherNodes[0]?.id ?? "")
+    )
+  }, [otherNodes])
 
   useEffect(() => {
     const startPath = externalPath || "/"
     fetchFiles(startPath)
-    fetchAvailableNodes()
   }, [nodeId])
 
   useEffect(() => {
@@ -813,7 +805,6 @@ export function NodeFileManager({
   const openTransferDialog = (entry: NodeFileEntry) => {
     setTransferEntry(entry)
     setTargetDestPath(entry.path)
-    fetchAvailableNodes()
   }
 
   const handleConfirmTransfer = async (e: React.FormEvent) => {
