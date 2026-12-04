@@ -226,7 +226,13 @@ export interface NodeAlertConfig {
   id?: string;
   nodeId: string;
   telegramBotId?: string | null;
+  /**
+   * Only sent when saving a new token. The API never returns it (older APIs did): the form shows
+   * telegramBotTokenHint instead and an empty token keeps the saved one.
+   */
   telegramBotToken: string;
+  /** The end of the saved token ("…AbCd"), for users who may change the config. */
+  telegramBotTokenHint?: string;
   telegramChatId: string;
   cpuThreshold: number | null;
   ramThreshold: number | null;
@@ -240,7 +246,9 @@ export interface NodeAlertConfigBackendResponse {
   id?: string;
   node_id: string;
   telegram_bot_id?: string | null;
-  telegram_bot_token: string;
+  // TODO: drop once every deployed API has stopped returning the token (it sends telegram_bot_token_hint).
+  telegram_bot_token?: string;
+  telegram_bot_token_hint?: string;
   telegram_chat_id: string;
   cpu_threshold: number | null;
   ram_threshold: number | null;

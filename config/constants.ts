@@ -80,6 +80,7 @@ export const API_ENDPOINTS = {
     UPDATE: (id: string) => `/v1/telegram-bots/${id}`,
     DELETE: (id: string) => `/v1/telegram-bots/${id}`,
     TEST: "/v1/telegram-bots/test",
+    TEST_SAVED: (id: string) => `/v1/telegram-bots/${id}/test`,
   },
 } as const;
 

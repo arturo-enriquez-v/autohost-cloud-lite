@@ -34,12 +34,26 @@ export async function upsertNodeAlertConfigBackend(
   );
 }
 
+/** Sends a test message with the node's saved Telegram settings (optionally to another chat). */
+export async function testNodeAlertConfigBackend(nodeId: string, chatId: string | undefined, accessToken: string) {
+  return backendFetch(
+    API_ALERT_ENDPOINTS.NODE_ALERTS.TEST(nodeId),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(chatId ? { telegram_chat_id: chatId } : {}),
+    },
+    accessToken
+  );
+}
+
 export function mapNodeAlertFromBackend(r: NodeAlertConfigBackendResponse): NodeAlertConfig {
   return {
     id: r.id,
     nodeId: r.node_id,
     telegramBotId: r.telegram_bot_id ?? null,
     telegramBotToken: r.telegram_bot_token ?? "",
+    telegramBotTokenHint: r.telegram_bot_token_hint ?? "",
     telegramChatId: r.telegram_chat_id ?? "",
     cpuThreshold: r.cpu_threshold ?? null,
     ramThreshold: r.ram_threshold ?? null,

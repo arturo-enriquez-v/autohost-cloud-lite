@@ -21,6 +21,8 @@ interface TelegramBotDialogProps {
   bot?: TelegramBot | null
   onSave: (input: CreateTelegramBotInput) => Promise<{ success: boolean; error?: string }>
   onTest: (data: { bot_token: string; chat_id: string }) => Promise<{ success: boolean; error?: string }>
+  /** Tests the saved bot when editing without typing a new token. */
+  onTestSaved?: (bot: TelegramBot) => Promise<{ success: boolean; error?: string }>
 }
 
 export function TelegramBotDialog({
@@ -29,6 +31,7 @@ export function TelegramBotDialog({
   bot,
   onSave,
   onTest,
+  onTestSaved,
 }: TelegramBotDialogProps) {
   const [name, setName] = useState("")
   const [botToken, setBotToken] = useState("")
@@ -41,7 +44,8 @@ export function TelegramBotDialog({
   useEffect(() => {
     if (bot) {
       setName(bot.name)
-      setBotToken(bot.bot_token)
+      // The API never returns the token: leave it empty to keep it. TODO: older APIs still send it.
+      setBotToken(bot.bot_token ?? "")
       setChatId(bot.chat_id)
     } else {
       setName("")
@@ -52,8 +56,11 @@ export function TelegramBotDialog({
     setTestSuccess(false)
   }, [bot, open])
 
+  // Without a new token, an existing bot is tested on the server with its saved token and chat.
+  const testsSaved = Boolean(bot && !botToken.trim() && onTestSaved)
+
   const handleTest = async () => {
-    if (!botToken.trim() || !chatId.trim()) {
+    if ((!botToken.trim() && !testsSaved) || !chatId.trim()) {
       setError("Please fill in Bot Token and Chat ID to test")
       return
     }
@@ -61,7 +68,10 @@ export function TelegramBotDialog({
     setError(null)
     setTestSuccess(false)
 
-    const res = await onTest({ bot_token: botToken.trim(), chat_id: chatId.trim() })
+    const res =
+      testsSaved && bot && onTestSaved
+        ? await onTestSaved(bot)
+        : await onTest({ bot_token: botToken.trim(), chat_id: chatId.trim() })
     setIsTesting(false)
     if (res.success) {
       setTestSuccess(true)
@@ -73,7 +83,7 @@ export function TelegramBotDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !botToken.trim() || !chatId.trim()) {
+    if (!name.trim() || (!bot && !botToken.trim()) || !chatId.trim()) {
       setError("All fields are required")
       return
     }
@@ -82,7 +92,8 @@ export function TelegramBotDialog({
 
     const res = await onSave({
       name: name.trim(),
-      bot_token: botToken.trim(),
+      // Empty when editing keeps the saved token.
+      ...(botToken.trim() && { bot_token: botToken.trim() }),
       chat_id: chatId.trim(),
     })
     setIsSaving(false)
@@ -136,10 +147,13 @@ export function TelegramBotDialog({
               <Input
                 id="bot-token"
                 type="password"
-                placeholder="1234567890:AAFF..."
+                placeholder={
+                  bot ? `Saved token ${bot.bot_token_hint ?? ""} — leave empty to keep it` : "1234567890:AAFF..."
+                }
                 value={botToken}
                 onChange={(e) => setBotToken(e.target.value)}
-                required
+                required={!bot}
+                autoComplete="off"
               />
             </div>
 
@@ -161,7 +175,7 @@ export function TelegramBotDialog({
                 size="sm"
                 className="gap-2 text-xs"
                 onClick={handleTest}
-                disabled={isTesting || !botToken || !chatId}
+                disabled={isTesting || (!botToken && !testsSaved) || !chatId}
               >
                 {isTesting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

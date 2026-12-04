@@ -19,6 +19,7 @@ import { useTelegramBots } from "@/lib/features/telegram-bots/hooks/useTelegramB
 import { TelegramBotDialog } from "@/components/features/settings/TelegramBotDialog"
 import Link from "next/link"
 import type { CreateTelegramBotInput } from "@/lib/features/telegram-bots/types"
+import { testNodeAlertConfig } from "@/lib/features/nodes/config/fetch/node-alert.client"
 
 interface NodeAlertsCardProps {
   nodeId: string
@@ -39,6 +40,7 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
     isLoading: isBotsLoading,
     addBot,
     sendTest,
+    sendSavedTest,
   } = useTelegramBots()
 
   const [form, setForm] = useState({
@@ -62,7 +64,7 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
     let mode = "none"
     if (initialBotId) {
       mode = initialBotId
-    } else if (alertConfig.telegramBotToken || alertConfig.telegramChatId) {
+    } else if (alertConfig.telegramBotToken || alertConfig.telegramBotTokenHint || alertConfig.telegramChatId) {
       mode = "custom"
     }
 
@@ -88,10 +90,11 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
       // It's a bot ID
       const found = bots.find((b) => b.id === val)
       if (found) {
+        // A saved bot is used by ID: its token stays on the server.
         setForm((f) => ({
           ...f,
           telegramBotId: found.id,
-          telegramBotToken: found.bot_token,
+          telegramBotToken: "",
           telegramChatId: found.chat_id,
         }))
       } else {
@@ -108,26 +111,30 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
     return res
   }
 
-  const handleTestConnection = async () => {
-    let token = form.telegramBotToken
-    let chatId = form.telegramChatId
-
+  // Tests run on the server: with a saved bot, with a newly typed token, or with the node's saved token.
+  const runTest = async (): Promise<{ success: boolean; error?: string }> => {
     if (selectedMode !== "none" && selectedMode !== "custom") {
-      const selectedBot = bots.find((b) => b.id === selectedMode)
-      if (selectedBot) {
-        token = selectedBot.bot_token
-        chatId = selectedBot.chat_id
-      }
+      const bot = bots.find((b) => b.id === selectedMode)
+      return bot ? sendSavedTest(bot) : { success: false, error: "Select a bot to test" }
     }
-
-    if (!token || !chatId) {
-      setTestResult({ success: false, msg: "Missing bot token or chat ID" })
-      return
+    const chatId = form.telegramChatId.trim()
+    if (!chatId) return { success: false, error: "Missing chat ID" }
+    if (form.telegramBotToken.trim()) {
+      return sendTest({ bot_token: form.telegramBotToken.trim(), chat_id: chatId })
     }
+    if (!alertConfig.telegramBotTokenHint) return { success: false, error: "Missing bot token" }
+    try {
+      const result = await testNodeAlertConfig(nodeId, chatId)
+      return result === "ok" ? { success: true } : { success: false, error: "Save the settings first, then test" }
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : "Failed to send test message" }
+    }
+  }
 
+  const handleTestConnection = async () => {
     setIsTesting(true)
     setTestResult(null)
-    const res = await sendTest({ bot_token: token, chat_id: chatId })
+    const res = await runTest()
     setIsTesting(false)
     if (res.success) {
       setTestResult({ success: true, msg: "Test message sent to Telegram!" })
@@ -257,7 +264,12 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
                       <Input
                         id="tg-bot-token"
                         type="password"
-                        placeholder="1234567890:AABBccDDeeFFggHHii..."
+                        autoComplete="off"
+                        placeholder={
+                          alertConfig.telegramBotTokenHint
+                            ? `Saved token ${alertConfig.telegramBotTokenHint} — leave empty to keep it`
+                            : "1234567890:AABBccDDeeFFggHHii..."
+                        }
                         value={form.telegramBotToken}
                         onChange={(e) =>
                           setForm((f) => ({ ...f, telegramBotToken: e.target.value }))

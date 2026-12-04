@@ -19,7 +19,7 @@ import { TelegramBotDialog } from "./TelegramBotDialog"
 import type { TelegramBot, CreateTelegramBotInput } from "@/lib/features/telegram-bots/types"
 
 export function TelegramBotsCard() {
-  const { bots, isLoading, error, addBot, editBot, removeBot, sendTest } = useTelegramBots()
+  const { bots, isLoading, error, addBot, editBot, removeBot, sendTest, sendSavedTest } = useTelegramBots()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedBot, setSelectedBot] = useState<TelegramBot | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
@@ -46,7 +46,7 @@ export function TelegramBotsCard() {
   const handleTestItem = async (bot: TelegramBot) => {
     setTestingId(bot.id)
     setTestResult(null)
-    const res = await sendTest({ bot_token: bot.bot_token, chat_id: bot.chat_id })
+    const res = await sendSavedTest(bot)
     setTestingId(null)
     if (res.success) {
       setTestResult({ id: bot.id, success: true, msg: "Test message sent!" })
@@ -56,9 +56,12 @@ export function TelegramBotsCard() {
     setTimeout(() => setTestResult(null), 5000)
   }
 
-  const maskToken = (token: string) => {
+  // Current APIs send only the end of the token; older ones sent the whole token.
+  const tokenLabel = (bot: TelegramBot) => {
+    if (bot.bot_token_hint) return "••••••••" + bot.bot_token_hint.replace("…", "")
+    const token = bot.bot_token ?? ""
     if (token.length <= 10) return "••••••••"
-    return token.substring(0, 6) + "••••••••" + token.substring(token.length - 4)
+    return "••••••••" + token.substring(token.length - 4)
   }
 
   return (
@@ -115,7 +118,7 @@ export function TelegramBotsCard() {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground font-mono">
                     <span>Chat ID: <strong className="text-foreground font-semibold">{b.chat_id}</strong></span>
-                    <span>Token: {maskToken(b.bot_token)}</span>
+                    <span>Token: {tokenLabel(b)}</span>
                   </div>
                   {testResult && testResult.id === b.id && (
                     <div
@@ -200,6 +203,7 @@ export function TelegramBotsCard() {
         bot={selectedBot}
         onSave={handleSave}
         onTest={sendTest}
+        onTestSaved={sendSavedTest}
       />
     </Card>
   )
