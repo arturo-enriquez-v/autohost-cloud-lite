@@ -208,7 +208,7 @@ export default function ContainerMetricsPage({
               <p className="text-xl font-bold font-mono">
                 {memoryNotMeasured(liveContainer?.mem)
                   ? "n/a"
-                  : liveContainer?.memPerc ?? (latestPoint ? `${latestPoint.memory_usage_percent}%` : "—")}
+                  : liveContainer?.mem_perc ?? (latestPoint ? `${latestPoint.memory_usage_percent}%` : "—")}
               </p>
               {memoryNotMeasured(liveContainer?.mem) ? (
                 <p className="max-w-56 text-[10px] text-muted-foreground">{MEMORY_NOT_MEASURED_HINT}</p>

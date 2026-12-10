@@ -175,8 +175,8 @@ function SortableRow({
         ) : ctr.mem ? (
           <span className="flex flex-col gap-0.5">
             <span>{ctr.mem}</span>
-            {ctr.memPerc && (
-              <span className="text-[10px] text-muted-foreground/60">{ctr.memPerc}</span>
+            {ctr.mem_perc && (
+              <span className="text-[10px] text-muted-foreground/60">{ctr.mem_perc}</span>
             )}
           </span>
         ) : "—"}

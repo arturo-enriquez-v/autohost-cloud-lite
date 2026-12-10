@@ -180,7 +180,7 @@ export interface DockerContainer {
   /** Memory usage/limit — only present for running containers */
   mem?: string;
   /** Memory usage percentage — only present for running containers */
-  memPerc?: string;
+  mem_perc?: string;
   /** Ports published on the host; absent when there are none */
   ports?: ContainerPort[];
 }

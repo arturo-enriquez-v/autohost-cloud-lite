@@ -188,7 +188,7 @@ export function ContainerMetricsDialog({
                 <p className="text-xl font-bold font-mono">
                   {memoryNotMeasured(container?.mem)
                     ? "n/a"
-                    : container?.memPerc ?? (latestPoint ? `${latestPoint.memory_usage_percent}%` : "—")}
+                    : container?.mem_perc ?? (latestPoint ? `${latestPoint.memory_usage_percent}%` : "—")}
                 </p>
                 {memoryNotMeasured(container?.mem) ? (
                   <p className="max-w-56 text-[10px] text-muted-foreground">{MEMORY_NOT_MEASURED_HINT}</p>
