@@ -61,7 +61,7 @@ export interface NodeMetric {
   memory_usage_percent: number;
   disk_usage_percent: number;
   cpu_temp_celsius?: number;
-  // TODO: optional while APIs that do not store uptime are deployed (they omit it).
+  /** Omitted when the agent has not reported it. */
   uptime_seconds?: number;
   collected_at: string;
 }

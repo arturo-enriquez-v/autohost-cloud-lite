@@ -10,8 +10,8 @@ export interface ApiToken {
   name: string;
   token_prefix: string;
   scope: ApiTokenScope;
-  // TODO: optional while APIs without per-token permissions are deployed (they omit the field).
-  permissions?: string[];
+  /** Node permissions of a `custom` token; empty for the other scopes. */
+  permissions: string[];
   expires_at: string;
   created_at: string;
   last_used_at?: string | null;
