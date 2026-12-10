@@ -181,7 +181,7 @@ export interface DockerContainer {
   mem?: string;
   /** Memory usage percentage — only present for running containers */
   memPerc?: string;
-  /** Ports published on the host; missing from older agents (see containerPorts) */
+  /** Ports published on the host; absent when there are none */
   ports?: ContainerPort[];
 }
 

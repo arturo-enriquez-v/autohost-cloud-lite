@@ -38,7 +38,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import type { DockerContainer } from "@/lib/types"
-import { containerPorts, statusWithoutPorts } from "@/lib/features/nodes/containers/ports"
+import { containerPorts } from "@/lib/features/nodes/containers/ports"
 import type { ContainerAction } from "@/lib/features/nodes/types"
 import { useRouter } from "next/navigation"
 import { fetchContainerSettings, saveContainerSettings } from "@/lib/features/nodes/api"
@@ -142,7 +142,7 @@ function SortableRow({
         <div className="flex flex-col gap-0.5">
           <ContainerStateBadge state={ctr.state} />
           {ctr.status && (
-            <span className="text-[10px] text-muted-foreground/60 font-mono">{statusWithoutPorts(ctr.status)}</span>
+            <span className="text-[10px] text-muted-foreground/60 font-mono">{ctr.status}</span>
           )}
         </div>
       </TableCell>
