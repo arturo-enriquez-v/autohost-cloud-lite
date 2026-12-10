@@ -19,13 +19,39 @@ export type JobUpdatedEvent = {
   data: { job_id: string; status: string; command_type?: string };
 };
 
+/** A service monitor got a check result. Only for users with monitors:read on the node. */
+export type MonitorUpdatedEvent = {
+  type: "monitor.updated";
+  node_id: string;
+  data: {
+    monitor_id: string;
+    status: "healthy" | "degraded" | "down";
+    consecutive_failures: number;
+    latency_ms: number;
+    message: string;
+    checked_at: string;
+  };
+};
+
+/** An alert event was recorded for the node. Only for users with alerts:read on the node. */
+export type AlertCreatedEvent = {
+  type: "alert.created";
+  node_id: string;
+  data: { alert_type: string };
+};
+
 /**
  * `resync` is sent by the page itself when the stream (re)connects: events may have been missed, so
  * listeners should reload their data once.
  */
 export type ResyncEvent = { type: "resync" };
 
-export type AppEvent = NodeStatusEvent | JobUpdatedEvent | ResyncEvent;
+export type AppEvent =
+  | NodeStatusEvent
+  | JobUpdatedEvent
+  | MonitorUpdatedEvent
+  | AlertCreatedEvent
+  | ResyncEvent;
 
 type Listener = (event: AppEvent) => void;
 

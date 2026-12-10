@@ -13,7 +13,7 @@ import {
   type AppEvent,
 } from "@/lib/events/bus";
 
-const EVENT_TYPES = ["node.status", "job.updated"] as const;
+const EVENT_TYPES = ["node.status", "job.updated", "monitor.updated", "alert.created"] as const;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 

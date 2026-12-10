@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import type { MetricRange } from "@/lib/features/nodes/types";
 import type {
   AutoHealEvent,
@@ -16,12 +17,20 @@ import { ServiceMonitorService } from "../services/service-monitor.service";
 
 // The agent checks a monitor as soon as it gets its configuration; refresh once its result is likely in.
 const RESULT_DELAY_MS = 3000;
+// Check results arrive as monitor.updated events; polling only backs them up (or replaces them while the
+// event stream is down).
+const POLL_MS = 10_000;
+const POLL_WITH_EVENTS_MS = 60_000;
 
 export function useServiceMonitors(nodeId: string) {
   const [monitors, setMonitors] = useState<ServiceMonitor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialLoadDone = useRef(false);
+  const monitorsRef = useRef(monitors);
+  useEffect(() => {
+    monitorsRef.current = monitors;
+  }, [monitors]);
 
   const refresh = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -40,13 +49,59 @@ export function useServiceMonitors(nodeId: string) {
     setTimeout(() => refresh(true), RESULT_DELAY_MS);
   }, [refresh]);
 
+  // Coalesces reloads asked for by events into one.
+  const pendingReload = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshSoonOnce = useCallback(() => {
+    if (pendingReload.current) return;
+    pendingReload.current = setTimeout(() => {
+      pendingReload.current = null;
+      refresh(true);
+    }, 1000);
+  }, [refresh]);
+  useEffect(() => () => {
+    if (pendingReload.current) clearTimeout(pendingReload.current);
+  }, []);
+
   useEffect(() => {
     initialLoadDone.current = false;
     refresh(false).then(() => {
       initialLoadDone.current = true;
     });
   }, [refresh]);
-  useVisibleInterval(() => refresh(true), 10_000);
+  const eventsConnected = useEventsConnected();
+  useVisibleInterval(() => refresh(true), eventsConnected ? POLL_WITH_EVENTS_MS : POLL_MS);
+
+  // A check result updates its monitor in place; a reconnect (events may have been missed) reloads.
+  useAppEvents((e) => {
+    if (e.type === "resync") {
+      refresh(true);
+      return;
+    }
+    if (e.type !== "monitor.updated" || e.node_id !== nodeId) return;
+    const d = e.data;
+    const current = monitorsRef.current.find((m) => m.id === d.monitor_id);
+    if (!current) {
+      // A monitor created elsewhere (another tab, the API): reload the list.
+      refreshSoonOnce();
+      return;
+    }
+    // A status change usually comes with auto-heal activity, which the event does not carry.
+    if (current.status !== d.status && current.autoHealConfig?.enabled) refreshSoonOnce();
+    setMonitors((prev) =>
+      prev.map((m) => {
+        if (m.id !== d.monitor_id) return m;
+        return {
+          ...m,
+          status: d.status,
+          consecutiveFailures: d.consecutive_failures,
+          lastLatencyMs: d.latency_ms,
+          lastMessage: d.message,
+          lastCheckedAt: d.checked_at,
+          stale: false,
+        };
+      })
+    );
+  });
 
   const create = useCallback(
     async (payload: UpsertServiceMonitorPayload): Promise<ServiceMonitor> => {
@@ -119,6 +174,7 @@ export function useUptimeHistory(nodeId: string, monitorId: string | null) {
 /** The latest check results of a monitor, loaded while `enabled` (e.g. the history is expanded). */
 export function useEventHistory(nodeId: string, monitorId: string, enabled: boolean, limit = 20) {
   const [events, setEvents] = useState<ServiceHealthEvent[]>([]);
+  const reload = useRef<(() => void) | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -142,14 +198,21 @@ export function useEventHistory(nodeId: string, monitorId: string, enabled: bool
         });
     };
     load(true);
-    const interval = setInterval(() => {
-      if (!document.hidden) load(false);
-    }, 15_000);
+    reload.current = () => load(false);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      reload.current = null;
     };
   }, [nodeId, monitorId, enabled, limit]);
+
+  // New checks arrive as monitor.updated events; polling backs them up.
+  const eventsConnected = useEventsConnected();
+  useVisibleInterval(() => reload.current?.(), enabled ? (eventsConnected ? 60_000 : 15_000) : null);
+  useAppEvents((e) => {
+    if (e.type === "resync" || (e.type === "monitor.updated" && e.data.monitor_id === monitorId)) {
+      reload.current?.();
+    }
+  });
 
   return { events, isLoading, error };
 }
