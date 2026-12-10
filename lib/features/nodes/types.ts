@@ -246,8 +246,6 @@ export interface NodeAlertConfigBackendResponse {
   id?: string;
   node_id: string;
   telegram_bot_id?: string | null;
-  // TODO: drop once every deployed API has stopped returning the token (it sends telegram_bot_token_hint).
-  telegram_bot_token?: string;
   telegram_bot_token_hint?: string;
   telegram_chat_id: string;
   cpu_threshold: number | null;

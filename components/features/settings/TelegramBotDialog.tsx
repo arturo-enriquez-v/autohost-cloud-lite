@@ -44,8 +44,8 @@ export function TelegramBotDialog({
   useEffect(() => {
     if (bot) {
       setName(bot.name)
-      // The API never returns the token: leave it empty to keep it. TODO: older APIs still send it.
-      setBotToken(bot.bot_token ?? "")
+      // The API never returns the token: leave it empty to keep it.
+      setBotToken("")
       setChatId(bot.chat_id)
     } else {
       setName("")

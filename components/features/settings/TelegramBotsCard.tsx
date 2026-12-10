@@ -56,13 +56,8 @@ export function TelegramBotsCard() {
     setTimeout(() => setTestResult(null), 5000)
   }
 
-  // Current APIs send only the end of the token; older ones sent the whole token.
-  const tokenLabel = (bot: TelegramBot) => {
-    if (bot.bot_token_hint) return "••••••••" + bot.bot_token_hint.replace("…", "")
-    const token = bot.bot_token ?? ""
-    if (token.length <= 10) return "••••••••"
-    return "••••••••" + token.substring(token.length - 4)
-  }
+  // The API sends only the end of the token.
+  const tokenLabel = (bot: TelegramBot) => "••••••••" + (bot.bot_token_hint ?? "").replace("…", "")
 
   return (
     <Card>

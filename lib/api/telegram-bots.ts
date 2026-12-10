@@ -42,23 +42,13 @@ export async function deleteTelegramBot(id: string): Promise<void> {
   }
 }
 
-/**
- * Sends a test message with a saved bot, on the server. Returns "unsupported" when the API has no such
- * endpoint yet (older APIs).
- */
-export async function testSavedTelegramBot(id: string): Promise<"ok" | "unsupported"> {
+/** Sends a test message with a saved bot, on the server: its token never reaches the browser. */
+export async function testSavedTelegramBot(id: string): Promise<void> {
   const res = await fetch(`/api/telegram-bots/${id}/test`, { method: "POST" });
-  if (res.status === 404 || res.status === 405) {
-    const err = await res.json().catch(() => ({}));
-    // A 404 from an API with the route means the bot is gone; an older API answers "404 page not found".
-    if (!err.error || /page not found|method not allowed/i.test(err.error)) return "unsupported";
-    throw new Error(err.error);
-  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || "Failed to send test message");
   }
-  return "ok";
 }
 
 export async function testTelegramBot(data: { bot_token: string; chat_id: string }): Promise<void> {

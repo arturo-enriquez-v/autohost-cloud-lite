@@ -52,7 +52,7 @@ export function mapNodeAlertFromBackend(r: NodeAlertConfigBackendResponse): Node
     id: r.id,
     nodeId: r.node_id,
     telegramBotId: r.telegram_bot_id ?? null,
-    telegramBotToken: r.telegram_bot_token ?? "",
+    telegramBotToken: "", // form field for a new token: the API never returns the saved one
     telegramBotTokenHint: r.telegram_bot_token_hint ?? "",
     telegramChatId: r.telegram_chat_id ?? "",
     cpuThreshold: r.cpu_threshold ?? null,
