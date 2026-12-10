@@ -238,6 +238,8 @@ export interface NodeAlertConfig {
   ramThreshold: number | null;
   diskThreshold: number | null;
   alertOnOffline: boolean;
+  /** Failed scheduled backups go to Telegram and email (the alert event is recorded either way). */
+  alertOnBackupFailure: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -252,6 +254,7 @@ export interface NodeAlertConfigBackendResponse {
   ram_threshold: number | null;
   disk_threshold: number | null;
   alert_on_offline: boolean;
+  alert_on_backup_failure: boolean;
   created_at?: string;
   updated_at?: string;
 }

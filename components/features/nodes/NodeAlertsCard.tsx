@@ -51,6 +51,7 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
     ramThreshold: "" as string,
     diskThreshold: "" as string,
     alertOnOffline: false,
+    alertOnBackupFailure: true,
   })
   const [synced, setSynced] = useState(false)
   const [selectedMode, setSelectedMode] = useState<string>("none") // "none" | "custom" | botId
@@ -77,6 +78,7 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
       ramThreshold: alertConfig.ramThreshold != null ? String(alertConfig.ramThreshold) : "",
       diskThreshold: alertConfig.diskThreshold != null ? String(alertConfig.diskThreshold) : "",
       alertOnOffline: alertConfig.alertOnOffline ?? false,
+      alertOnBackupFailure: alertConfig.alertOnBackupFailure ?? true,
     })
   }
 
@@ -167,6 +169,7 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
       ramThreshold: parseThreshold(form.ramThreshold),
       diskThreshold: parseThreshold(form.diskThreshold),
       alertOnOffline: form.alertOnOffline,
+      alertOnBackupFailure: form.alertOnBackupFailure,
     })
   }
 
@@ -347,6 +350,23 @@ export function NodeAlertsCard({ nodeId }: NodeAlertsCardProps) {
                 id="alert-offline"
                 checked={form.alertOnOffline}
                 onCheckedChange={(v) => setForm((f) => ({ ...f, alertOnOffline: v }))}
+              />
+            </div>
+
+            {/* Failed backup alert toggle */}
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <div className="space-y-0.5">
+                <Label htmlFor="alert-backup-failure" className="text-sm font-medium">
+                  Alert when a scheduled backup fails
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Sent to this Telegram chat and by email to the backup&apos;s owner. Always listed in Alerts.
+                </p>
+              </div>
+              <Switch
+                id="alert-backup-failure"
+                checked={form.alertOnBackupFailure}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, alertOnBackupFailure: v }))}
               />
             </div>
 

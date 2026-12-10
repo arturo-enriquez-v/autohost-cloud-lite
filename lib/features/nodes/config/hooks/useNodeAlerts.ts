@@ -12,6 +12,7 @@ const EMPTY_CONFIG: NodeAlertConfig = {
   ramThreshold: null,
   diskThreshold: null,
   alertOnOffline: false,
+  alertOnBackupFailure: true,
 };
 
 export function useNodeAlerts(nodeId: string) {

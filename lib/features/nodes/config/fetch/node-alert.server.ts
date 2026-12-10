@@ -28,6 +28,7 @@ export async function upsertNodeAlertConfigBackend(
         ram_threshold: data.ramThreshold,
         disk_threshold: data.diskThreshold,
         alert_on_offline: data.alertOnOffline,
+        alert_on_backup_failure: data.alertOnBackupFailure,
       }),
     },
     accessToken
@@ -59,6 +60,7 @@ export function mapNodeAlertFromBackend(r: NodeAlertConfigBackendResponse): Node
     ramThreshold: r.ram_threshold ?? null,
     diskThreshold: r.disk_threshold ?? null,
     alertOnOffline: r.alert_on_offline ?? false,
+    alertOnBackupFailure: r.alert_on_backup_failure,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
