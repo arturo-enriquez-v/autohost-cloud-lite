@@ -17,3 +17,15 @@ export async function backendJSONResponse(res: Response): Promise<NextResponse> 
   }
   return NextResponse.json(data, { status: res.status });
 }
+
+/** The message of an API error response: `error` of its JSON body, or the body as text. */
+export async function backendErrorText(res: Response, fallback = ""): Promise<string> {
+  const text = (await res.text().catch(() => "")).trim();
+  try {
+    const data = JSON.parse(text);
+    if (typeof data?.error === "string" && data.error) return data.error;
+  } catch {
+    // Plain-text body.
+  }
+  return text || fallback;
+}

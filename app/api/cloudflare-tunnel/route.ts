@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { backendFetch } from "@/lib/api";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 // GET /api/cloudflare-tunnel -> GET /v1/cloudflare-tunnel/status
 export async function GET() {
@@ -16,7 +17,7 @@ export async function GET() {
       accessToken
     );
     if (!res.ok) {
-      const text = await res.text().catch(() => "Unknown error");
+      const text = await backendErrorText(res, "Unknown error");
       return NextResponse.json({ error: text }, { status: res.status });
     }
     const data = await res.json();
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
     }
 
     if (!res.ok) {
-      const text = await res.text().catch(() => "Request failed");
+      const text = await backendErrorText(res, "Request failed");
       return NextResponse.json({ error: text.trim() }, { status: res.status });
     }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { backendFetch } from "@/lib/api";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 type Ctx = { params: Promise<{ id: string; userId: string }> };
 
@@ -15,6 +16,6 @@ export async function DELETE(_request: Request, { params }: Ctx) {
     accessToken
   );
   if (res.status === 204) return new NextResponse(null, { status: 204 });
-  const text = await res.text().catch(() => "");
+  const text = await backendErrorText(res, "");
   return NextResponse.json({ error: text.trim() || "Failed to remove member" }, { status: res.status });
 }

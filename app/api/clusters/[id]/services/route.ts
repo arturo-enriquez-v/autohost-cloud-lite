@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
 import { createClusterServiceBackend } from "@/lib/features/clusters/fetch/cluster.server";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,7 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const res = await createClusterServiceBackend(id, body, accessToken);
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = await backendErrorText(res, "");
     return NextResponse.json({ error: text || "Failed to create service" }, { status: res.status });
   }
   const data = await res.json();

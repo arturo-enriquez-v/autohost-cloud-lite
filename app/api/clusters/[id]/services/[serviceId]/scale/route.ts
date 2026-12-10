@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
 import { scaleClusterServiceBackend } from "@/lib/features/clusters/fetch/cluster.server";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 export async function PUT(
   request: Request,
@@ -17,7 +18,7 @@ export async function PUT(
 
   const res = await scaleClusterServiceBackend(id, serviceId, body.replicas, accessToken);
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = await backendErrorText(res, "");
     return NextResponse.json({ error: text || "Failed to scale service" }, { status: res.status });
   }
   const data = await res.json();

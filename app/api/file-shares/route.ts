@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { backendFetch } from "@/lib/api";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 // GET /api/file-shares?node_id=...
 export async function GET(req: Request) {
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
       accessToken
     );
     if (!res.ok) {
-      const text = await res.text().catch(() => "Request failed");
+      const text = await backendErrorText(res, "Request failed");
       return NextResponse.json({ error: text }, { status: res.status });
     }
     const data = await res.json();
