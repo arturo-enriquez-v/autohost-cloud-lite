@@ -8,6 +8,7 @@ import {
   REFRESH_COOKIE_OPTIONS,
   getRefreshTokenFromCookie,
 } from "@/lib/cookies";
+import { safeNextPath } from "@/lib/safe-next";
 
 /**
  * GET /api/auth/silent-refresh?next=<path>
@@ -32,24 +33,10 @@ function publicOrigin(req: Request): string {
   return `${proto}://${host}`
 }
 
-/**
- * Validates that a redirect destination is a safe relative path.
- * Rejects absolute URLs (https://evil.com) and protocol-relative URLs (//evil.com)
- * to prevent open redirect attacks.
- */
-function safeDestination(raw: string | null): string {
-  if (!raw) return "/"
-  // Must start with / but NOT // (protocol-relative) or contain a scheme (absolute URL)
-  if (!raw.startsWith("/") || raw.startsWith("//")) return "/"
-  // Block auth loops
-  if (raw.startsWith("/api/auth")) return "/"
-  return raw
-}
-
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
 
-  const destination = safeDestination(searchParams.get("next"));
+  const destination = safeNextPath(searchParams.get("next"));
 
   const origin = publicOrigin(req);
   const refreshToken = await getRefreshTokenFromCookie();

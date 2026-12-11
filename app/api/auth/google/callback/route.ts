@@ -8,6 +8,7 @@ import {
   REFRESH_COOKIE,
   REFRESH_COOKIE_OPTIONS,
 } from "@/lib/cookies";
+import { LOGIN_NEXT_COOKIE, safeNextPath } from "@/lib/safe-next";
 
 /**
  * GET /api/auth/google/callback
@@ -65,8 +66,10 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/login?error=google_failed", process.env.APP_URL ?? url.origin));
   }
 
-  // Set JWT cookies and redirect to dashboard
-  const response = NextResponse.redirect(new URL("/", process.env.APP_URL ?? url.origin));
+  // Set JWT cookies and go where the user was going (the dashboard by default)
+  const next = safeNextPath(cookieStore.get(LOGIN_NEXT_COOKIE)?.value);
+  const response = NextResponse.redirect(new URL(next, process.env.APP_URL ?? url.origin));
+  response.cookies.delete(LOGIN_NEXT_COOKIE);
   response.cookies.set(ACCESS_COOKIE, data.access_token, ACCESS_COOKIE_OPTIONS);
   response.cookies.set(REFRESH_COOKIE, data.refresh_token, REFRESH_COOKIE_OPTIONS);
   response.cookies.delete("oauth_state");

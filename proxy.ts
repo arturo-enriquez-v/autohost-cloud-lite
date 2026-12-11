@@ -44,12 +44,13 @@ export function proxy(req: NextRequest) {
     if (refresh) {
       // access_token expirado pero hay refresh_token — renovar silenciosamente
       const url = new URL("/api/auth/silent-refresh", origin)
-      url.searchParams.set("next", req.nextUrl.pathname)
+      url.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search)
       return NextResponse.redirect(url)
     }
     // Sin ningún token — al login
     const url = new URL("/login", origin)
-    url.searchParams.set("next", req.nextUrl.pathname)
+    // Keep the query: pages such as /oauth/consent carry their request in it.
+    url.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search)
     return NextResponse.redirect(url)
   }
 

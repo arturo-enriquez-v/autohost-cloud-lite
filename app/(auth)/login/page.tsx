@@ -9,6 +9,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Lock, Mail } from "lucide-react"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
+import { safeNextPath } from "@/lib/safe-next"
+
+/** Where to go after signing in: `next` if it is a page of this site, else the dashboard. */
+function loginTarget(next: string | null | undefined): string {
+  const target = safeNextPath(next)
+  return /\.(svg|png|jpg|jpeg|gif|webp|ico|css|js)(\?|$)/i.test(target) ? "/" : target
+}
 
 function LoginForm() {
   const searchParams = useSearchParams()
@@ -39,9 +46,7 @@ function LoginForm() {
       }
 
       // Hard redirect para que el middleware reciba las cookies en la primera request
-      const nextParam = searchParams?.get("next")
-      const targetUrl = nextParam && !/\.(svg|png|jpg|jpeg|gif|webp|ico|css|js)$/i.test(nextParam) ? nextParam : "/"
-      window.location.replace(targetUrl)
+      window.location.replace(loginTarget(searchParams?.get("next")))
     } catch {
       setError("Network error")
     } finally {
@@ -135,6 +140,21 @@ function GoogleIcon() {
   )
 }
 
+/** Google sign-in, carrying `next` so the user lands where they were going. */
+function GoogleSignIn() {
+  const searchParams = useSearchParams()
+  const next = searchParams?.get("next")
+  const href = next ? `/api/auth/google?next=${encodeURIComponent(safeNextPath(next))}` : "/api/auth/google"
+  return (
+    <Button variant="outline" className="w-full gap-2 h-11" asChild>
+      <a href={href}>
+        <GoogleIcon />
+        Sign in with Google
+      </a>
+    </Button>
+  )
+}
+
 export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
@@ -164,12 +184,9 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <Button variant="outline" className="w-full gap-2 h-11" asChild>
-            <a href="/api/auth/google">
-              <GoogleIcon />
-              Sign in with Google
-            </a>
-          </Button>
+          <Suspense fallback={null}>
+            <GoogleSignIn />
+          </Suspense>
 
           <div className="mt-6 text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
