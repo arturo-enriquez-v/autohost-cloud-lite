@@ -16,6 +16,12 @@ export interface ApiToken {
   created_at: string;
   last_used_at?: string | null;
   revoked_at?: string | null;
+  /**
+   * Set on access granted to an app through OAuth (e.g. claude.ai), named after the app. Its `expires_at`
+   * is the current 1-hour access token, renewed by the app until `refresh_expires_at`.
+   */
+  oauth_client_id?: string | null;
+  refresh_expires_at?: string | null;
 }
 
 export interface CreateApiTokenInput {

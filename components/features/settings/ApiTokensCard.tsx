@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { AlertCircle, KeyRound, Loader2, Plus, Trash2 } from "lucide-react"
+import { AlertCircle, KeyRound, Loader2, Plug, Plus, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useApiTokens } from "@/lib/features/api-tokens/hooks/useApiTokens"
 import type { ApiToken } from "@/lib/features/api-tokens/interfaces/api-token"
@@ -25,9 +25,15 @@ function formatDate(iso?: string | null) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
 }
 
+function isOAuthGrant(t: ApiToken) {
+  return !!t.oauth_client_id
+}
+
 function tokenStatus(t: ApiToken): "active" | "expired" | "revoked" {
   if (t.revoked_at) return "revoked"
-  if (new Date(t.expires_at).getTime() <= Date.now()) return "expired"
+  // An app's access lasts as long as its refresh token; its access token (expires_at) renews hourly.
+  const until = isOAuthGrant(t) ? t.refresh_expires_at : t.expires_at
+  if (!until || new Date(until).getTime() <= Date.now()) return "expired"
   return "active"
 }
 
@@ -66,10 +72,14 @@ export function ApiTokensCard() {
     }
   }
 
-  const sorted = [...tokens].sort((a, b) => {
-    const rank = { active: 0, expired: 1, revoked: 2 }
-    return rank[tokenStatus(a)] - rank[tokenStatus(b)]
-  })
+  const sorted = tokens
+    .filter((t) => !isOAuthGrant(t))
+    .sort((a, b) => {
+      const rank = { active: 0, expired: 1, revoked: 2 }
+      return rank[tokenStatus(a)] - rank[tokenStatus(b)]
+    })
+  // Reconnecting an app replaces its grant, so only the active ones are worth listing.
+  const apps = tokens.filter((t) => isOAuthGrant(t) && tokenStatus(t) === "active")
 
   return (
     <Card>
@@ -169,6 +179,64 @@ export function ApiTokensCard() {
             })}
           </div>
         )}
+
+        {apps.length > 0 && (
+          <div className="space-y-2 pt-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Plug className="h-4 w-4 text-primary" />
+                Connected apps
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Apps you allowed to use the API through your browser (OAuth), such as Claude.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              {apps.map((t) => {
+                const scope = SCOPE_LABELS[t.scope] ?? { label: t.scope, className: "bg-muted text-muted-foreground" }
+                const perms = t.scope === "custom" ? customPermissionSummary(t.permissions) : []
+                return (
+                  <div
+                    key={t.id}
+                    className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-foreground">{t.name}</span>
+                        <Badge variant="outline" className={cn("border-transparent", scope.className)}>
+                          {scope.label}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>Connected {formatDate(t.created_at)}</span>
+                        <span>Until {formatDate(t.refresh_expires_at)} unless used</span>
+                        <span>{t.last_used_at ? `Last used ${formatDate(t.last_used_at)}` : "Never used"}</span>
+                      </div>
+                      {perms.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {perms.map((p) => (
+                            <span key={p} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              {p}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gap-1.5 self-end text-muted-foreground hover:text-destructive sm:self-center"
+                      onClick={() => setToRevoke(t)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Disconnect
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
       </CardContent>
 
       <CreateApiTokenDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={create} />
@@ -176,9 +244,13 @@ export function ApiTokensCard() {
       <ConfirmDialog
         open={toRevoke !== null}
         onOpenChange={(open) => !open && setToRevoke(null)}
-        title="Revoke API token?"
-        description={`"${toRevoke?.name ?? ""}" will stop working immediately. Anything using it (scripts, MCP clients) will lose access.`}
-        confirmLabel="Revoke"
+        title={toRevoke && isOAuthGrant(toRevoke) ? "Disconnect app?" : "Revoke API token?"}
+        description={
+          toRevoke && isOAuthGrant(toRevoke)
+            ? `"${toRevoke.name}" will lose access immediately. To use it again, connect it again from the app.`
+            : `"${toRevoke?.name ?? ""}" will stop working immediately. Anything using it (scripts, MCP clients) will lose access.`
+        }
+        confirmLabel={toRevoke && isOAuthGrant(toRevoke) ? "Disconnect" : "Revoke"}
         loading={revoking}
         onConfirm={handleRevoke}
       />

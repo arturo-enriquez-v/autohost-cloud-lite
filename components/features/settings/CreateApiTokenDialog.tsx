@@ -16,10 +16,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AlertCircle, AlertTriangle, Check, Copy, Eye, KeyRound, Loader2, ShieldCheck, SlidersHorizontal } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { PermissionMatrix } from "@/components/features/users/PermissionMatrix"
-import { usePermissionsCatalog } from "@/lib/features/users/hooks/useUsers"
+import { AlertCircle, Check, Copy, KeyRound, Loader2 } from "lucide-react"
+import { ApiTokenScopePicker } from "./ApiTokenScopePicker"
 import type {
   ApiTokenScope,
   CreateApiTokenInput,
@@ -28,27 +26,6 @@ import type {
 
 const EXPIRY_OPTIONS = [7, 30, 90, 180, 365]
 
-const SCOPES: { id: ApiTokenScope; label: string; description: string; icon: typeof Eye }[] = [
-  {
-    id: "read",
-    label: "Read only",
-    description: "View nodes, metrics, containers, logs and files. Cannot change anything.",
-    icon: Eye,
-  },
-  {
-    id: "custom",
-    label: "Custom",
-    description: "Pick node permissions. Can only make changes on nodes, never on your account or the platform.",
-    icon: SlidersHorizontal,
-  },
-  {
-    id: "write",
-    label: "Full access",
-    description: "Everything you can do, including running commands on nodes and deleting resources.",
-    icon: ShieldCheck,
-  },
-]
-
 interface CreateApiTokenDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -56,7 +33,6 @@ interface CreateApiTokenDialogProps {
 }
 
 export function CreateApiTokenDialog({ open, onOpenChange, onCreate }: CreateApiTokenDialogProps) {
-  const { catalog, isLoading: catalogLoading, error: catalogError } = usePermissionsCatalog()
   const [name, setName] = useState("")
   const [scope, setScope] = useState<ApiTokenScope>("read")
   const [permissions, setPermissions] = useState<string[]>([])
@@ -204,63 +180,13 @@ export function CreateApiTokenDialog({ open, onOpenChange, onCreate }: CreateApi
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label>Access</Label>
-              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
-                {SCOPES.map((s) => {
-                  const Icon = s.icon
-                  const active = scope === s.id
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setScope(s.id)}
-                      className={cn(
-                        "flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors",
-                        active ? "border-primary bg-primary/10" : "hover:bg-accent/40"
-                      )}
-                    >
-                      <span className="flex items-center gap-2 text-sm font-medium">
-                        <Icon className="h-4 w-4" />
-                        {s.label}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{s.description}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {scope === "write" && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  A full access token can run commands on your nodes and delete anything you can. Prefer Read only or
-                  Custom for AI agents.
-                </span>
-              </div>
-            )}
-
-            {scope === "custom" && (
-              <div className="space-y-2">
-                <Label>Node permissions</Label>
-                <p className="text-xs text-muted-foreground">
-                  The token gets these permissions only on nodes where you have them too.
-                </p>
-                {catalogLoading ? (
-                  <div className="flex justify-center py-6">
-                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                  </div>
-                ) : catalogError || !catalog ? (
-                  <p className="text-sm text-destructive">{catalogError ?? "Could not load the permission catalog"}</p>
-                ) : (
-                  <PermissionMatrix modules={catalog.modules} value={permissions} onChange={setPermissions} disabled={saving} />
-                )}
-                {customInvalid && <p className="text-xs text-muted-foreground">Select at least one permission.</p>}
-              </div>
-            )}
+            <ApiTokenScopePicker
+              scope={scope}
+              onScopeChange={setScope}
+              permissions={permissions}
+              onPermissionsChange={setPermissions}
+              disabled={saving}
+            />
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={saving}>
