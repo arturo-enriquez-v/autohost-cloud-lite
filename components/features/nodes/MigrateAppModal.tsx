@@ -337,6 +337,28 @@ function MigrationProgress({
   const failed = migration.status === "failed";
   const completed = migration.status === "completed";
 
+  // The migration only says which step failed; the node's reason is in that step's job.
+  const failedJobId = !failed
+    ? undefined
+    : migration.error?.startsWith("the import")
+      ? migration.import_job_id
+      : migration.error?.startsWith("the export")
+        ? migration.export_job_id
+        : undefined;
+  const [jobError, setJobError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!failedJobId) return;
+    let cancelled = false;
+    JobService.getJob(failedJobId)
+      .then((job) => {
+        if (!cancelled && job.error) setJobError(job.error);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [failedJobId]);
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-foreground">
@@ -378,6 +400,11 @@ function MigrationProgress({
         <div className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <p className="font-medium">The migration failed.</p>
           {migration.error && <p className="whitespace-pre-wrap break-words">{migration.error}</p>}
+          {jobError && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-background/60 p-2 font-mono text-[11px]">
+              {jobError}
+            </pre>
+          )}
           {migration.mode === "move" && (
             <p>AutoHost tries to start the app again on the source; check it is running there.</p>
           )}
