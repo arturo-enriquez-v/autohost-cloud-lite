@@ -20,7 +20,12 @@ import type { MarketplaceApp, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAppMigration } from "@/lib/features/marketplace/hooks/useAppMigration";
-import type { AppMigration, MigrationMode, MigrationStatus } from "@/lib/features/marketplace/interfaces/migration";
+import {
+  isLeftoverDataError,
+  type AppMigration,
+  type MigrationMode,
+  type MigrationStatus,
+} from "@/lib/features/marketplace/interfaces/migration";
 import { JobService } from "@/lib/features/nodes/jobs/services/job.service";
 import { pollJob } from "@/lib/features/nodes/jobs/pollJob";
 
@@ -74,6 +79,7 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
   const { migration, starting, error, start } = useAppMigration(() => onChanged());
 
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [remove, setRemove] = useState<RemoveState>({ phase: "idle" });
   const stopPoll = useRef<(() => void) | null>(null);
   useEffect(() => () => stopPoll.current?.(), []);
@@ -89,6 +95,18 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
   async function handleStart() {
     if (!targetId || !appName) return;
     await start(sourceNodeId, { app_name: appName, target_node_id: targetId, mode });
+  }
+
+  /** Runs the failed migration again, deleting the data a previous install left on the target. */
+  async function handleRetryReplacing() {
+    if (!migration) return;
+    setConfirmReplace(false);
+    await start(migration.source_node_id, {
+      app_name: migration.app_name,
+      target_node_id: migration.target_node_id,
+      mode: migration.mode,
+      replace_target_data: true,
+    });
   }
 
   async function handleRemoveFromSource() {
@@ -137,10 +155,14 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
         <div className="max-h-[60vh] space-y-4 overflow-y-auto px-6 py-4">
           {migration ? (
             <MigrationProgress
+              key={migration.id}
               migration={migration}
               nodeName={nodeName}
               remove={remove}
               onRemove={() => setConfirmRemove(true)}
+              retrying={starting}
+              retryError={error}
+              onReplaceTargetData={() => setConfirmReplace(true)}
             />
           ) : (
             <>
@@ -279,6 +301,16 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
       </div>
 
       <ConfirmDialog
+        open={confirmReplace}
+        onOpenChange={setConfirmReplace}
+        title={`Delete the old data on ${migration ? nodeName(migration.target_node_id) : "the target"}?`}
+        description={`The volumes a previous install of ${migration?.app_name ?? "the app"} left there are deleted for good, and the migration runs again with the data from ${nodeName(sourceNodeId)}.`}
+        confirmLabel="Delete and retry"
+        loading={starting}
+        onConfirm={handleRetryReplacing}
+      />
+
+      <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
         title={`Remove ${appName} from ${nodeName(sourceNodeId)}?`}
@@ -327,11 +359,17 @@ function MigrationProgress({
   nodeName,
   remove,
   onRemove,
+  retrying,
+  retryError,
+  onReplaceTargetData,
 }: {
   migration: AppMigration;
   nodeName: (nodeId: string) => string;
   remove: RemoveState;
   onRemove: () => void;
+  retrying: boolean;
+  retryError: string | null;
+  onReplaceTargetData: () => void;
 }) {
   const current = STEPS.findIndex((s) => s.status === migration.status);
   const failed = migration.status === "failed";
@@ -408,6 +446,24 @@ function MigrationProgress({
           {migration.mode === "move" && (
             <p>AutoHost tries to start the app again on the source; check it is running there.</p>
           )}
+        </div>
+      )}
+
+      {failed && isLeftoverDataError(jobError) && (
+        <div className="space-y-2 rounded-lg border border-border px-3 py-2">
+          <p className="text-xs text-muted-foreground">
+            {nodeName(migration.target_node_id)} still has the data of a previous install of {migration.app_name}.
+            Delete it to bring the data from {nodeName(migration.source_node_id)} instead.
+          </p>
+          <button
+            onClick={onReplaceTargetData}
+            disabled={retrying}
+            className="flex items-center gap-2 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+          >
+            {retrying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            Delete the old data and retry
+          </button>
+          {retryError && <p className="text-xs text-destructive">{retryError}</p>}
         </div>
       )}
 

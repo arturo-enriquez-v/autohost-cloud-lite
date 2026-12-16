@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const { id: nodeId } = await params;
 
-  let body: { app_name?: unknown; target_node_id?: unknown; mode?: unknown };
+  let body: { app_name?: unknown; target_node_id?: unknown; mode?: unknown; replace_target_data?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -55,11 +55,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (body.mode !== "clone" && body.mode !== "move") {
     return NextResponse.json({ error: "mode must be clone or move" }, { status: 400 });
   }
+  if (body.replace_target_data !== undefined && typeof body.replace_target_data !== "boolean") {
+    return NextResponse.json({ error: "replace_target_data must be a boolean" }, { status: 400 });
+  }
 
   try {
     const res = await startMigrationBackend(
       nodeId,
-      { app_name: body.app_name, target_node_id: body.target_node_id, mode: body.mode as MigrationMode },
+      {
+        app_name: body.app_name,
+        target_node_id: body.target_node_id,
+        mode: body.mode as MigrationMode,
+        replace_target_data: body.replace_target_data === true,
+      },
       accessToken
     );
     return forward(res, "Failed to start the migration");
