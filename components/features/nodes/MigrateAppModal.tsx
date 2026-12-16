@@ -16,7 +16,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import type { AppCatalogEntry, MarketplaceApp, Node } from "@/lib/types";
+import type { MarketplaceApp, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAppMigration } from "@/lib/features/marketplace/hooks/useAppMigration";
@@ -25,11 +25,14 @@ import { JobService } from "@/lib/features/nodes/jobs/services/job.service";
 import { pollJob } from "@/lib/features/nodes/jobs/pollJob";
 
 interface MigrateAppModalProps {
-  app: AppCatalogEntry;
-  /** The install being moved or cloned: its node is the source. */
-  install: MarketplaceApp;
+  /** The node the app runs on. */
+  sourceNodeId: string;
+  /** Apps installed on the source node that can be moved or cloned. */
+  apps: MarketplaceApp[];
+  /** Every node the user can see; the source is left out of the targets. */
   nodes: Node[];
-  nodeName: (nodeId: string) => string;
+  /** Whether the user may deploy on a node: the API also checks it on the target. */
+  canDeployOn: (nodeId: string) => boolean;
   onClose: () => void;
   /** Called when the migration ends, and after the app is removed from the source, to reload installs. */
   onChanged: () => void;
@@ -55,9 +58,14 @@ function formatBytes(bytes: number): string {
 
 type RemoveState = { phase: "idle" } | { phase: "removing" } | { phase: "removed" } | { phase: "failed"; error: string };
 
-export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChanged }: MigrateAppModalProps) {
-  const source = nodes.find((n) => n.id === install.node_id);
-  const targets = nodes.filter((n) => n.id !== install.node_id);
+export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClose, onChanged }: MigrateAppModalProps) {
+  const nodeName = (id: string) => {
+    const n = nodes.find((node) => node.id === id);
+    return n?.hostname || n?.name || id.slice(0, 8);
+  };
+  const source = nodes.find((n) => n.id === sourceNodeId);
+  const targets = nodes.filter((n) => n.id !== sourceNodeId && canDeployOn(n.id));
+  const [appName, setAppName] = useState(apps[0]?.app_name ?? "");
   const [targetId, setTargetId] = useState(
     () => targets.find((n) => n.status === "online")?.id ?? ""
   );
@@ -79,16 +87,14 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
   });
 
   async function handleStart() {
-    if (!targetId) return;
-    await start(install.node_id, { app_name: install.app_name, target_node_id: targetId, mode });
+    if (!targetId || !appName) return;
+    await start(sourceNodeId, { app_name: appName, target_node_id: targetId, mode });
   }
 
   async function handleRemoveFromSource() {
     setRemove({ phase: "removing" });
     try {
-      const job = await JobService.dispatchJob(install.node_id, "app.remove", "default", {
-        app_name: install.app_name,
-      });
+      const job = await JobService.dispatchJob(sourceNodeId, "app.remove", "default", { app_name: appName });
       stopPoll.current = pollJob(job.id, {
         maxAttempts: 60,
         onUpdate: (j) => {
@@ -118,8 +124,10 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div>
-            <h3 className="text-base font-semibold text-foreground">Move or clone {app.display_name}</h3>
-            <p className="text-xs text-muted-foreground">From {nodeName(install.node_id)}</p>
+            <h3 className="text-base font-semibold text-foreground">
+              Move or clone {migration ? migration.app_name : "an app"}
+            </h3>
+            <p className="text-xs text-muted-foreground">From {nodeName(sourceNodeId)}</p>
           </div>
           <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
             <XCircle className="h-5 w-5" />
@@ -136,6 +144,25 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
             />
           ) : (
             <>
+              {/* App selector */}
+              <div className="space-y-1.5">
+                <label htmlFor="migrate-app" className="text-sm font-medium text-foreground">
+                  App
+                </label>
+                <select
+                  id="migrate-app"
+                  value={appName}
+                  onChange={(e) => setAppName(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  {apps.map((a) => (
+                    <option key={a.id} value={a.app_name}>
+                      {a.app_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Target selector */}
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground">Target node</label>
@@ -176,7 +203,9 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
                   })}
                   {filteredTargets.length === 0 && (
                     <p className="px-3 py-2 text-xs text-muted-foreground">
-                      {targets.length === 0 ? "You have no other node." : "No nodes match your search"}
+                      {targets.length === 0
+                        ? "There is no other node you can deploy apps on."
+                        : "No nodes match your search"}
                     </p>
                   )}
                 </div>
@@ -239,7 +268,7 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
           {!migration && (
             <button
               onClick={handleStart}
-              disabled={starting || !targetId}
+              disabled={starting || !targetId || !appName}
               className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
@@ -252,7 +281,7 @@ export function MigrateAppModal({ app, install, nodes, nodeName, onClose, onChan
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
-        title={`Remove ${app.display_name} from ${nodeName(install.node_id)}?`}
+        title={`Remove ${appName} from ${nodeName(sourceNodeId)}?`}
         description="Its containers and files are deleted from the source node. Its named volumes stay there until you delete them."
         confirmLabel="Remove"
         loading={remove.phase === "removing"}
@@ -341,7 +370,7 @@ function MigrationProgress({
 
       {!completed && !failed && (
         <p className="text-xs text-muted-foreground">
-          You can close this window: the migration goes on and the app shows on the target&apos;s card when it ends.
+          You can close this window: the migration goes on, and the app appears on the target node when it ends.
         </p>
       )}
 

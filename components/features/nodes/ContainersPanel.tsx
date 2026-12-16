@@ -1,12 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
 "use client"
 
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff } from "lucide-react"
+import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SortableContainersTable } from "@/components/features/nodes/SortableContainersTable"
+import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
+import { useNodesContext } from "@/lib/context/nodes-context"
+import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
+import { PERMS } from "@/lib/features/users/permissions"
+import { MarketplaceService } from "@/lib/features/marketplace/services/marketplace.service"
+import type { MarketplaceApp } from "@/lib/types"
 
 interface ContainersPanelProps {
   nodeId: string
@@ -23,6 +33,23 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
     reconnect,
     runAction,
   } = useContainersLive(nodeId)
+
+  // Apps installed here can be moved or cloned to another node the user can deploy on.
+  const { allNodes } = useNodesContext()
+  const { canNode } = usePermissions()
+  const canMigrate =
+    canNode(nodeId, PERMS.CONTAINERS_DEPLOY) &&
+    allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
+  const [apps, setApps] = useState<MarketplaceApp[]>([])
+  const [migrating, setMigrating] = useState(false)
+  const loadApps = useCallback(() => {
+    MarketplaceService.getAppsByNode(nodeId)
+      .then((list: MarketplaceApp[]) => setApps(list.filter((a) => a.status !== "installing")))
+      .catch(() => setApps([]))
+  }, [nodeId])
+  useEffect(() => {
+    if (canMigrate) loadApps()
+  }, [canMigrate, loadApps])
 
   return (
     <Card className="overflow-hidden">
@@ -54,16 +81,30 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
               : streamError ?? "Connecting…"}
           </CardDescription>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={reconnect}
-          disabled={connected || actionState !== null}
-          className="shrink-0 gap-2"
-        >
-          <RefreshCw className="h-4 w-4" />
-          <span className="hidden sm:inline">Reconnect</span>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {canMigrate && apps.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMigrating(true)}
+              className="gap-2"
+              title="Move or clone an app to another node"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Move app</span>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={reconnect}
+            disabled={connected || actionState !== null}
+            className="gap-2"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span className="hidden sm:inline">Reconnect</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
@@ -108,6 +149,17 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
           />
         )}
       </CardContent>
+
+      {migrating && (
+        <MigrateAppModal
+          sourceNodeId={nodeId}
+          apps={apps}
+          nodes={allNodes}
+          canDeployOn={(id) => canNode(id, PERMS.CONTAINERS_DEPLOY)}
+          onClose={() => setMigrating(false)}
+          onChanged={loadApps}
+        />
+      )}
     </Card>
   )
 }
