@@ -5,12 +5,13 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft } from "lucide-react"
+import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft, Trash2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SortableContainersTable } from "@/components/features/nodes/SortableContainersTable"
 import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
+import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
 import { useNodesContext } from "@/lib/context/nodes-context"
 import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
@@ -34,22 +35,24 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
     runAction,
   } = useContainersLive(nodeId)
 
-  // Apps installed here can be moved or cloned to another node the user can deploy on.
+  // Apps installed here from the marketplace can be uninstalled, or moved or cloned to another node the
+  // user can deploy on.
   const { allNodes } = useNodesContext()
   const { canNode } = usePermissions()
+  const canManageApps = canNode(nodeId, PERMS.CONTAINERS_DEPLOY)
   const canMigrate =
-    canNode(nodeId, PERMS.CONTAINERS_DEPLOY) &&
-    allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
+    canManageApps && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
+  const node = allNodes.find((n) => n.id === nodeId)
   const [apps, setApps] = useState<MarketplaceApp[]>([])
-  const [migrating, setMigrating] = useState(false)
+  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | null>(null)
   const loadApps = useCallback(() => {
     MarketplaceService.getAppsByNode(nodeId)
       .then((list: MarketplaceApp[]) => setApps(list.filter((a) => a.status !== "installing")))
       .catch(() => setApps([]))
   }, [nodeId])
   useEffect(() => {
-    if (canMigrate) loadApps()
-  }, [canMigrate, loadApps])
+    if (canManageApps) loadApps()
+  }, [canManageApps, loadApps])
 
   return (
     <Card className="overflow-hidden">
@@ -86,12 +89,24 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setMigrating(true)}
+              onClick={() => setAppDialog("migrate")}
               className="gap-2"
               title="Move or clone an app to another node"
             >
               <ArrowRightLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Move app</span>
+            </Button>
+          )}
+          {canManageApps && apps.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAppDialog("uninstall")}
+              className="gap-2"
+              title="Uninstall an app installed from the marketplace"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Uninstall app</span>
             </Button>
           )}
           <Button
@@ -150,14 +165,23 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
         )}
       </CardContent>
 
-      {migrating && (
+      {appDialog === "migrate" && (
         <MigrateAppModal
           sourceNodeId={nodeId}
           apps={apps}
           nodes={allNodes}
           canDeployOn={(id) => canNode(id, PERMS.CONTAINERS_DEPLOY)}
-          onClose={() => setMigrating(false)}
+          onClose={() => setAppDialog(null)}
           onChanged={loadApps}
+        />
+      )}
+      {appDialog === "uninstall" && (
+        <UninstallAppModal
+          nodeId={nodeId}
+          nodeName={node?.hostname || node?.name || nodeId.slice(0, 8)}
+          apps={apps}
+          onClose={() => setAppDialog(null)}
+          onUninstalled={loadApps}
         />
       )}
     </Card>

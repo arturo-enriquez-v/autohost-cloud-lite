@@ -548,7 +548,9 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                   Are you sure you want to <strong>permanently remove</strong> container{" "}
                   <code className="px-1.5 py-0.5 rounded bg-secondary font-mono text-foreground font-semibold">
                     {confirmModal.containerName}
-                  </code>? If running, it will be stopped and deleted. This action cannot be undone.
+                  </code>? If running, it will be stopped and deleted. This action cannot be undone. If it belongs to an app
+                  installed from the marketplace, use <strong>Uninstall app</strong> instead: removing one container
+                  leaves the app&apos;s files and volumes on the node.
                 </>
               )}
             </AlertDialogDescription>
