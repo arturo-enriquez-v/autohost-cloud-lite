@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
 "use client";
 
-import { Package, Download, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { Package, Download, CheckCircle2, XCircle, Loader2, ArrowRightLeft } from "lucide-react";
 import type { AppCatalogEntry, MarketplaceApp } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -41,9 +44,11 @@ interface AppCardProps {
   /** Name to show for a node ID. */
   nodeName: (nodeId: string) => string;
   onInstall: () => void;
+  /** Move or clone a running install to another node; without it the action is hidden. */
+  onMigrate?: (install: MarketplaceApp) => void;
 }
 
-export function AppCard({ app, installedOn, nodeName, onInstall }: AppCardProps) {
+export function AppCard({ app, installedOn, nodeName, onInstall, onMigrate }: AppCardProps) {
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-3">
@@ -76,6 +81,17 @@ export function AppCard({ app, installedOn, nodeName, onInstall }: AppCardProps)
                   )}
                   <span className="truncate text-xs text-foreground">{nodeName(inst.node_id)}</span>
                   {statusBadge(inst.status)}
+                  {onMigrate && inst.status === "running" && (
+                    <button
+                      type="button"
+                      onClick={() => onMigrate(inst)}
+                      title="Move or clone to another node"
+                      aria-label={`Move or clone from ${nodeName(inst.node_id)}`}
+                      className="ml-auto rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
                 {inst.status === "failed" && inst.error && (
                   <details className="text-xs">

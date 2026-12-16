@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -73,6 +76,10 @@ export function useMarketplace() {
         setTimeout(() => setSuccessMsg(null), 8000);
     }
 
+    const refreshInstalled = useCallback(() => {
+        fetchInstalled(nodes).then(setInstalled);
+    }, [nodes]);
+
     useEffect(() => {
         load();
     }, [load]);
@@ -86,7 +93,10 @@ export function useMarketplace() {
     }, installing && !eventsConnected ? INSTALL_POLL_MS : null);
     useAppEvents((e) => {
         const relevant =
-            (e.type === "job.updated" && e.data.command_type === "install_app") || (e.type === "resync" && installing);
+            (e.type === "job.updated" && e.data.command_type === "install_app") ||
+            // A migration that ends adds the app on its target.
+            (e.type === "app_migration.updated" && (e.data.status === "completed" || e.data.status === "failed")) ||
+            (e.type === "resync" && installing);
         if (relevant) fetchInstalled(nodes).then(setInstalled);
     });
 
@@ -100,6 +110,7 @@ export function useMarketplace() {
         setSelectedApp,
         successMsg,
         load,
+        refreshInstalled,
         deploy,
         handleDeploySuccess,
     };

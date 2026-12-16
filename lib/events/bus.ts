@@ -41,6 +41,15 @@ export type AlertCreatedEvent = {
 };
 
 /**
+ * An app migration from or to the node changed step. Sent for both nodes, to users with containers:read.
+ */
+export type AppMigrationUpdatedEvent = {
+  type: "app_migration.updated";
+  node_id: string;
+  data: { migration_id: string; app_name: string; status: string };
+};
+
+/**
  * `resync` is sent by the page itself when the stream (re)connects: events may have been missed, so
  * listeners should reload their data once.
  */
@@ -51,6 +60,7 @@ export type AppEvent =
   | JobUpdatedEvent
   | MonitorUpdatedEvent
   | AlertCreatedEvent
+  | AppMigrationUpdatedEvent
   | ResyncEvent;
 
 type Listener = (event: AppEvent) => void;

@@ -1,9 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
 "use client";
 
+import { useState } from "react";
 import { Loader2, CheckCircle2, Package, Store } from "lucide-react";
 import { useMarketplace } from "@/lib/features/marketplace/hooks/useMarketplace";
 import { AppCard } from "@/components/features/marketplace/AppCard";
 import { InstallModal } from "@/components/features/marketplace/InstallModal";
+import { MigrateAppModal } from "@/components/features/marketplace/MigrateAppModal";
+import type { AppCatalogEntry, MarketplaceApp } from "@/lib/types";
 import { PageHeader } from "@/components/layout/PageHeader"
 
 export default function MarketplacePage() {
@@ -18,7 +24,9 @@ export default function MarketplacePage() {
     successMsg,
     deploy,
     handleDeploySuccess,
+    refreshInstalled,
   } = useMarketplace();
+  const [migrating, setMigrating] = useState<{ app: AppCatalogEntry; install: MarketplaceApp } | null>(null);
 
   const nodeName = (id: string) => {
     const n = nodes.find((node) => node.id === id);
@@ -77,6 +85,7 @@ export default function MarketplacePage() {
               installedOn={installed.filter((i) => i.app_name === app.name)}
               nodeName={nodeName}
               onInstall={() => setSelectedApp(app)}
+              onMigrate={nodes.length > 1 ? (install) => setMigrating({ app, install }) : undefined}
             />
           ))}
         </div>
@@ -89,6 +98,17 @@ export default function MarketplacePage() {
           onClose={() => setSelectedApp(null)}
           onDeploy={deploy}
           onSuccess={handleDeploySuccess}
+        />
+      )}
+
+      {migrating && (
+        <MigrateAppModal
+          app={migrating.app}
+          install={migrating.install}
+          nodes={nodes}
+          nodeName={nodeName}
+          onClose={() => setMigrating(null)}
+          onChanged={refreshInstalled}
         />
       )}
     </div>
