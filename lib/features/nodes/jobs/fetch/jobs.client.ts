@@ -13,11 +13,12 @@ export async function fetchJob(jobId: string): Promise<Response> {
 export async function fetchDispatchJob(
   nodeId: string,
   commandName: string,
-  commandType: JobCommandType = "custom"
+  commandType: JobCommandType = "custom",
+  params?: Record<string, unknown>
 ): Promise<Response> {
   return fetchWithAuth(CLIENT_API_JOB_ENDPOINTS.JOBS.BY_NODE(nodeId), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ commandName, commandType }),
+    body: JSON.stringify({ commandName, commandType, ...(params && { params }) }),
   });
 }

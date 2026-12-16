@@ -46,13 +46,16 @@ export async function POST(
 
   try {
     const body = await req.json();
-    const { commandName, commandType } = body;
+    const { commandName, commandType, params } = body;
 
     if (!commandName) {
       return NextResponse.json({ error: "commandName is required" }, { status: 400 });
     }
+    if (params !== undefined && (typeof params !== "object" || params === null || Array.isArray(params))) {
+      return NextResponse.json({ error: "params must be an object" }, { status: 400 });
+    }
 
-    const res = await dispatchJobBackend(nodeId, commandName, commandType || "custom", accessToken);
+    const res = await dispatchJobBackend(nodeId, commandName, commandType || "custom", accessToken, params);
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
       return NextResponse.json(errorData, { status: res.status });

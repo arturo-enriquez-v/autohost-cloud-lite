@@ -2,11 +2,13 @@ import { API_JOB_ENDPOINTS } from "./constants";
 import { backendFetch } from "@/lib/api";
 import type { JobBackendResponse, Job, JobCommandType } from "@/lib/types";
 
+/** `params` is sent JSON-encoded, as the API expects; only app.* commands accept it. */
 export async function dispatchJobBackend(
   nodeId: string,
   commandName: string,
   commandType: JobCommandType,
-  accessToken: string
+  accessToken: string,
+  params?: Record<string, unknown>
 ) {
   return backendFetch(
     API_JOB_ENDPOINTS.JOBS.CREATE,
@@ -16,6 +18,7 @@ export async function dispatchJobBackend(
         node_id: nodeId,
         command_name: commandName,
         command_type: commandType,
+        ...(params && { params: JSON.stringify(params) }),
       }),
     },
     accessToken
