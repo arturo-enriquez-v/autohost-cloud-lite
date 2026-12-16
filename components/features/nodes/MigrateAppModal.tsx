@@ -112,7 +112,12 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
   async function handleRemoveFromSource() {
     setRemove({ phase: "removing" });
     try {
-      const job = await JobService.dispatchJob(sourceNodeId, "app.remove", "default", { app_name: appName });
+      // After a move the data lives on the target: the source's copy goes with the app, so it cannot get in
+      // the way of moving the app back later.
+      const job = await JobService.dispatchJob(sourceNodeId, "app.remove", "default", {
+        app_name: appName,
+        delete_volumes: true,
+      });
       stopPoll.current = pollJob(job.id, {
         maxAttempts: 60,
         onUpdate: (j) => {
@@ -314,7 +319,7 @@ export function MigrateAppModal({ sourceNodeId, apps, nodes, canDeployOn, onClos
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
         title={`Remove ${appName} from ${nodeName(sourceNodeId)}?`}
-        description="Its containers and files are deleted from the source node. Its named volumes stay there until you delete them."
+        description={`Its data now lives on ${migration ? nodeName(migration.target_node_id) : "the target"}. The app and its copy of the data (containers, files and volumes) are deleted from ${nodeName(sourceNodeId)} for good.`}
         confirmLabel="Remove"
         loading={remove.phase === "removing"}
         onConfirm={handleRemoveFromSource}
@@ -492,7 +497,8 @@ function MigrationProgress({
       {completed && migration.mode === "move" && (
         <div className="space-y-2 rounded-lg border border-border px-3 py-2">
           <p className="text-xs text-muted-foreground">
-            It is stopped on {nodeName(migration.source_node_id)}. Once the copy works, remove it from there.
+            It is stopped on {nodeName(migration.source_node_id)}. Once the copy works, remove it and its data
+            from there.
           </p>
           {remove.phase === "removed" ? (
             <p className="flex items-center gap-2 text-xs text-green-700 dark:text-green-400">
