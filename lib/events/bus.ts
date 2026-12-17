@@ -50,6 +50,16 @@ export type AppMigrationUpdatedEvent = {
 };
 
 /**
+ * A database replication group with its primary or replica on the node changed. Sent for both nodes, to
+ * users with containers:read.
+ */
+export type DBReplicationUpdatedEvent = {
+  type: "db_replication.updated";
+  node_id: string;
+  data: { group_id: string; status: string; step: string };
+};
+
+/**
  * `resync` is sent by the page itself when the stream (re)connects: events may have been missed, so
  * listeners should reload their data once.
  */
@@ -61,6 +71,7 @@ export type AppEvent =
   | MonitorUpdatedEvent
   | AlertCreatedEvent
   | AppMigrationUpdatedEvent
+  | DBReplicationUpdatedEvent
   | ResyncEvent;
 
 type Listener = (event: AppEvent) => void;

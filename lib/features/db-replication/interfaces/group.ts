@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
+/** `sync` makes the primary wait for the replica on every commit; `async` does not. */
+export type ReplicationMode = "async" | "sync";
+
+export type ReplicationStatus =
+  | "provisioning"
+  | "streaming"
+  | "lagging"
+  | "broken"
+  | "promoted"
+  | "failed"
+  | "removing";
+
+/** Set-up step while `provisioning`. */
+export type ReplicationStep = "" | "checking" | "preparing" | "copying";
+
+/** A PostgreSQL container and its streaming replica on another node (DBReplicationGroup in the API spec). */
+export interface ReplicationGroup {
+  id: string;
+  user_id: string;
+  engine: "postgres";
+  mode: ReplicationMode;
+  status: ReplicationStatus;
+  step: ReplicationStep;
+  primary_node_id: string;
+  primary_container: string;
+  replica_node_id: string;
+  replica_container: string;
+  publish_replica: boolean;
+  wal_keep_limit_mb: number;
+  /** The primary's image, by digest, that the replica runs. */
+  image?: string;
+  pg_version?: string;
+  /** Where the replica connects to the primary (the primary node's VPN address). */
+  primary_host?: string;
+  primary_port?: string;
+  /** Container forwarding replication connections when the primary does not publish its port. */
+  relay?: string;
+  /** Port of the replica on the replica node's VPN address, when published. */
+  replica_port?: string;
+  lag_seconds?: number;
+  retained_bytes?: number;
+  last_checked_at?: string;
+  warnings: string[];
+  /** What failed, by step. */
+  error?: string;
+  /** The job whose error has the node's reason. */
+  failed_job_id?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateReplicationRequest {
+  node_id: string;
+  container: string;
+  replica_node_id: string;
+  mode: ReplicationMode;
+  publish_replica?: boolean;
+  wal_keep_limit_mb?: number;
+}
+
+/** Groups whose replica follows the primary. */
+export function isReplicationRunning(status: ReplicationStatus): boolean {
+  return status === "streaming" || status === "lagging" || status === "broken";
+}
+
+/** Groups waiting for a node to report. */
+export function isReplicationBusy(status: ReplicationStatus): boolean {
+  return status === "provisioning" || status === "removing";
+}
+
+/** Whether a container's image looks like PostgreSQL (or a distribution of it). */
+export function isPostgresImage(image: string): boolean {
+  const repo = image.toLowerCase().split("@")[0];
+  const last = (repo.split("/").pop() ?? "").split(":")[0];
+  return /^(postgres|postgresql|postgis|timescaledb(-ha)?|pgvector|supabase-postgres)$/.test(last);
+}

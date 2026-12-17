@@ -5,13 +5,15 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft, Trash2 } from "lucide-react"
+import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft, Trash2, Database } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SortableContainersTable } from "@/components/features/nodes/SortableContainersTable"
 import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
 import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
+import { ReplicateDatabaseModal } from "@/components/features/nodes/ReplicateDatabaseModal"
+import { isPostgresImage } from "@/lib/features/db-replication/interfaces/group"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
 import { useNodesContext } from "@/lib/context/nodes-context"
 import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
@@ -21,9 +23,11 @@ import type { MarketplaceApp } from "@/lib/types"
 
 interface ContainersPanelProps {
   nodeId: string
+  /** Called when a replica of one of the node's databases is created, to reload the node's replicas. */
+  onReplicaCreated?: () => void
 }
 
-export function ContainersPanel({ nodeId }: ContainersPanelProps) {
+export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelProps) {
   const router = useRouter()
   const {
     containers,
@@ -44,7 +48,15 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
     canManageApps && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
   const node = allNodes.find((n) => n.id === nodeId)
   const [apps, setApps] = useState<MarketplaceApp[]>([])
-  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | null>(null)
+  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | "replicate" | null>(null)
+
+  // Running PostgreSQL containers can be replicated to another node. Copying a database is reading it, so the
+  // API asks for terminal access on both nodes.
+  const postgresContainers = containers
+    .filter((c) => c.state === "running" && isPostgresImage(c.image))
+    .map((c) => c.name)
+  const canReplicate =
+    canNode(nodeId, PERMS.TERMINAL_EXEC) && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.TERMINAL_EXEC))
   const loadApps = useCallback(() => {
     MarketplaceService.getAppsByNode(nodeId)
       .then((list: MarketplaceApp[]) => setApps(list.filter((a) => a.status !== "installing")))
@@ -85,6 +97,18 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
           </CardDescription>
         </div>
         <div className="flex shrink-0 gap-2">
+          {canReplicate && postgresContainers.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAppDialog("replicate")}
+              className="gap-2"
+              title="Keep a live copy of a PostgreSQL container on another node"
+            >
+              <Database className="h-4 w-4" />
+              <span className="hidden sm:inline">Replicate database</span>
+            </Button>
+          )}
           {canMigrate && apps.length > 0 && (
             <Button
               variant="outline"
@@ -173,6 +197,16 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
           canDeployOn={(id) => canNode(id, PERMS.CONTAINERS_DEPLOY)}
           onClose={() => setAppDialog(null)}
           onChanged={loadApps}
+        />
+      )}
+      {appDialog === "replicate" && (
+        <ReplicateDatabaseModal
+          nodeId={nodeId}
+          containers={postgresContainers}
+          nodes={allNodes}
+          canReplicateTo={(id) => canNode(id, PERMS.TERMINAL_EXEC)}
+          onClose={() => setAppDialog(null)}
+          onCreated={() => onReplicaCreated?.()}
         />
       )}
       {appDialog === "uninstall" && (
