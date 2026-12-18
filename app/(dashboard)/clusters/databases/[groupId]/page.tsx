@@ -15,6 +15,7 @@ import { PERMS } from "@/lib/features/users/permissions";
 import { useReplicationGroup } from "@/lib/features/db-replication/hooks/useReplicationGroup";
 import { engineLabel, isReplicationRunning, type ReplicationGroup } from "@/lib/features/db-replication/interfaces/group";
 import { ReplicationTopology } from "@/components/features/clusters/database/ReplicationTopology";
+import { ConnectCard } from "@/components/features/clusters/database/ConnectCard";
 import {
   GroupProblems,
   ModeBadge,
@@ -128,6 +129,10 @@ export default function DatabaseClusterPage({ params }: { params: Promise<{ grou
           <GroupProblems group={g} />
         </CardContent>
       </Card>
+
+      {g.status !== "failed" && g.status !== "removing" && (
+        <ConnectCard group={g} nodeName={nodeName} onChanged={() => void refresh()} />
+      )}
 
       {isReplicationRunning(g.status) && <Health group={g} nodeName={nodeName} />}
 

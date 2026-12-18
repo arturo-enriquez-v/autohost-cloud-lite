@@ -3,7 +3,7 @@
 
 import { backendFetch } from "@/lib/api";
 import { API_DB_REPLICATION_ENDPOINTS as E } from "./constants";
-import type { CreateReplicationRequest } from "../interfaces/group";
+import type { CreateEndpointRequest, CreateReplicationRequest, UpdateEndpointRequest } from "../interfaces/group";
 
 export async function listGroupsBackend(accessToken: string) {
   return backendFetch(E.GROUPS, { method: "GET" }, accessToken);
@@ -32,4 +32,29 @@ export async function switchGroupRolesBackend(id: string, accessToken: string) {
 
 export async function makeGroupAsyncBackend(id: string, accessToken: string) {
   return backendFetch(E.ASYNC(encodeURIComponent(id)), { method: "POST" }, accessToken);
+}
+
+export async function createEndpointBackend(id: string, req: CreateEndpointRequest, accessToken: string) {
+  return backendFetch(E.ENDPOINTS(encodeURIComponent(id)), { method: "POST", body: JSON.stringify(req) }, accessToken);
+}
+
+export async function updateEndpointBackend(
+  id: string,
+  endpointId: string,
+  req: UpdateEndpointRequest,
+  accessToken: string
+) {
+  return backendFetch(
+    E.ENDPOINT(encodeURIComponent(id), encodeURIComponent(endpointId)),
+    { method: "PATCH", body: JSON.stringify(req) },
+    accessToken
+  );
+}
+
+export async function deleteEndpointBackend(id: string, endpointId: string, accessToken: string) {
+  return backendFetch(
+    E.ENDPOINT(encodeURIComponent(id), encodeURIComponent(endpointId)),
+    { method: "DELETE" },
+    accessToken
+  );
 }

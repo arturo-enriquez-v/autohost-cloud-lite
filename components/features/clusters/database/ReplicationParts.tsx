@@ -281,7 +281,7 @@ export function ReplicationActions({
         open={action === "switch"}
         onOpenChange={(open) => !open && close()}
         title={`Make ${g.replica_container} the primary?`}
-        description={`${g.primary_container} on ${nodeName(g.primary_node_id)} stops, and ${g.replica_container} on ${nodeName(g.replica_node_id)} takes over once it has every change, then ${g.primary_container} starts again as its replica. Nothing is copied again. Writes pause for a few seconds, and the apps must then connect to ${g.replica_container}: the new primary. You can switch back the same way. If the replica cannot take over, ${g.primary_container} starts again as the primary.`}
+        description={`${g.primary_container} on ${nodeName(g.primary_node_id)} stops, and ${g.replica_container} on ${nodeName(g.replica_node_id)} takes over once it has every change, then ${g.primary_container} starts again as its replica. Nothing is copied again. Writes pause for a few seconds. ${(g.endpoints ?? []).length > 0 ? "Apps that connect through an access point follow on their own; apps that connect to the database directly must then connect to " + g.replica_container + ", the new primary." : "The apps must then connect to " + g.replica_container + ", the new primary: add an access point to have them follow on their own."} You can switch back the same way. If the replica cannot take over, ${g.primary_container} starts again as the primary.`}
         confirmLabel="Switch roles"
         destructive={false}
         loading={acting}

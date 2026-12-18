@@ -62,7 +62,13 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
   const notes = new Map<string, ContainerNote>()
   for (const [name, { role, group: g }] of replicationContainers(replicationGroups, nodeId)) {
     const replicaAt = `${g.replica_container} on ${nodeLabel(g.replica_node_id)}`
-    if (role === "relay") {
+    if (role === "proxy") {
+      notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
+        label: `Access point of ${g.switched ? g.replica_container : g.primary_container}'s cluster (no data)`,
+        warning: `Apps on this node may reach their database through this proxy, which forwards to the cluster's primary. AutoHost puts it back within a few minutes; to remove it, do it from its database cluster in Clusters.`,
+      })
+    } else if (role === "relay") {
       notes.set(name, {
         href: `/clusters/databases/${g.id}`,
         label: `Gateway for ${g.primary_container}'s replica (no data)`,

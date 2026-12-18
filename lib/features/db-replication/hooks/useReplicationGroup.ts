@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import { DBReplicationService } from "../services/db-replication.service";
-import { isReplicationBusy, type ReplicationGroup } from "../interfaces/group";
+import { isGroupBusy, type ReplicationGroup } from "../interfaces/group";
 
 const BUSY_POLL_MS = 4000;
 const POLL_WITH_EVENTS_MS = 30000;
@@ -49,7 +49,7 @@ export function useReplicationGroup(id: string) {
     void load();
   }, [load]);
 
-  const busy = group !== null && isReplicationBusy(group.status);
+  const busy = group !== null && isGroupBusy(group);
   const eventsConnected = useEventsConnected();
   useVisibleInterval(refresh, gone ? null : busy ? (eventsConnected ? POLL_WITH_EVENTS_MS : BUSY_POLL_MS) : IDLE_POLL_MS);
   useAppEvents((e) => {

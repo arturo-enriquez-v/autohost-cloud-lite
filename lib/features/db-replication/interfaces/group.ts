@@ -59,8 +59,45 @@ export interface ReplicationGroup {
   error?: string;
   /** The job whose error has the node's reason. */
   failed_job_id?: string;
+  /** Access points: proxies that forward to whichever copy is the primary. */
+  endpoints?: ReplicationEndpoint[];
   created_at: string;
   updated_at: string;
+}
+
+/** An access point of a group (DBReplicationEndpoint in the API spec). */
+export interface ReplicationEndpoint {
+  id: string;
+  group_id: string;
+  node_id: string;
+  /** Name apps use on the networks the proxy joins. */
+  alias: string;
+  networks: string[];
+  /** Port of the proxy on the node's VPN address, when published. */
+  publish_port?: string;
+  /** `ready` when the node applied the latest change. */
+  status: "applying" | "ready" | "failed";
+  /** Address the proxy forwards to, as the node last applied it. */
+  target?: string;
+  /** The proxy refuses connections: the cluster has no primary to send them to. */
+  paused: boolean;
+  error?: string;
+  failed_job_id?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateEndpointRequest {
+  node_id: string;
+  alias?: string;
+  networks: string[];
+  publish_port?: string;
+}
+
+/** Replaces the networks and the published port of an access point; an empty port stops publishing. */
+export interface UpdateEndpointRequest {
+  networks: string[];
+  publish_port: string;
 }
 
 export interface CreateReplicationRequest {
@@ -89,17 +126,37 @@ export function isPostgresImage(image: string): boolean {
   return /^(postgres|postgresql|postgis|timescaledb(-ha)?|pgvector|supabase-postgres)$/.test(last);
 }
 
+/** Whether the API is waiting for a node about the group or one of its access points. */
+export function isGroupBusy(group: ReplicationGroup): boolean {
+  return isReplicationBusy(group.status) || (group.endpoints ?? []).some((e) => e.status === "applying");
+}
+
 /** What a container is to a replication group on its node. */
-export type ContainerReplicationRole = "primary" | "replica" | "relay";
+export type ContainerReplicationRole = "primary" | "replica" | "relay" | "proxy";
 
 /** Name of the container that forwards replication connections to a primary (the agent's relayContainerName). */
 export function relayContainerName(groupId: string): string {
   return `autohost-dbrelay-${groupId}`;
 }
 
+/** Name of the proxy of a group's access point on a node (the agent's proxyContainerName). */
+export function proxyContainerName(groupId: string): string {
+  return `autohost-dbproxy-${groupId}`;
+}
+
+/** Groups with a container on `nodeId`: its primary, its replica or an access point. */
+export function groupTouchesNode(group: ReplicationGroup, nodeId: string): boolean {
+  return (
+    group.primary_node_id === nodeId ||
+    group.replica_node_id === nodeId ||
+    (group.endpoints ?? []).some((e) => e.node_id === nodeId)
+  );
+}
+
 /**
  * The containers of `nodeId` that take part in a replication group that is being set up or followed, by
- * name. Failed and promoted groups no longer depend on them.
+ * name. Failed and promoted groups no longer depend on them, except for access points, which keep
+ * forwarding to a promoted replica.
  */
 export function replicationContainers(
   groups: ReplicationGroup[],
@@ -107,6 +164,9 @@ export function replicationContainers(
 ): Map<string, { role: ContainerReplicationRole; group: ReplicationGroup }> {
   const out = new Map<string, { role: ContainerReplicationRole; group: ReplicationGroup }>();
   for (const group of groups) {
+    if (group.status !== "failed" && (group.endpoints ?? []).some((e) => e.node_id === nodeId)) {
+      out.set(proxyContainerName(group.id), { role: "proxy", group });
+    }
     if (group.status === "failed" || group.status === "promoted") continue;
     if (group.primary_node_id === nodeId) {
       out.set(group.primary_container, { role: "primary", group });

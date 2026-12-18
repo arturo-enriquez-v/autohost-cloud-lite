@@ -2,15 +2,26 @@
 // Copyright (c) 2026 Arturo (AutoHost)
 
 import {
+  fetchCreateEndpoint,
   fetchCreateReplicationGroup,
+  fetchDeleteEndpoint,
   fetchDeleteReplicationGroup,
   fetchMakeReplicationAsync,
   fetchPromoteReplica,
   fetchReplicationGroup,
   fetchReplicationGroups,
   fetchSwitchReplicationRoles,
+  fetchUpdateEndpoint,
 } from "../fetch/db-replication.client";
-import type { CreateReplicationRequest, ReplicationGroup } from "../interfaces/group";
+import type {
+  CreateEndpointRequest,
+  CreateReplicationRequest,
+  ReplicationEndpoint,
+  ReplicationGroup,
+  UpdateEndpointRequest,
+} from "../interfaces/group";
+
+const ENDPOINT_FORBIDDEN = "You need permission to deploy containers on the access point's node.";
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   const data = await res.json().catch(() => ({}));
@@ -66,5 +77,32 @@ export const DBReplicationService = {
     const res = await fetchDeleteReplicationGroup(id, deleteVolume);
     if (!res.ok) throw new Error(await errorMessage(res, "Could not remove the replica"));
     return res.json();
+  },
+
+  /** Adds an access point: a proxy on a node that forwards to whichever copy is the primary. */
+  async createEndpoint(id: string, req: CreateEndpointRequest): Promise<ReplicationEndpoint> {
+    const res = await fetchCreateEndpoint(id, req);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error(ENDPOINT_FORBIDDEN);
+      throw new Error(await errorMessage(res, "Could not add the access point"));
+    }
+    return res.json();
+  },
+
+  async updateEndpoint(id: string, endpointId: string, req: UpdateEndpointRequest): Promise<ReplicationEndpoint> {
+    const res = await fetchUpdateEndpoint(id, endpointId, req);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error(ENDPOINT_FORBIDDEN);
+      throw new Error(await errorMessage(res, "Could not change the access point"));
+    }
+    return res.json();
+  },
+
+  async deleteEndpoint(id: string, endpointId: string): Promise<void> {
+    const res = await fetchDeleteEndpoint(id, endpointId);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error(ENDPOINT_FORBIDDEN);
+      throw new Error(await errorMessage(res, "Could not remove the access point"));
+    }
   },
 };
