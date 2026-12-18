@@ -4,7 +4,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Circle, Crown, Loader2, Trash2, XCircle, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Circle, Crown, Info, Loader2, Trash2, XCircle, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,6 +27,7 @@ export const STATUS_STYLE: Record<ReplicationStatus, { label: string; className:
   promoted: { label: "Promoted", className: "bg-purple-500/10 text-purple-600 border-purple-500/30", dot: "bg-purple-500" },
   failed: { label: "Failed", className: "bg-destructive/10 text-destructive border-destructive/30", dot: "bg-destructive" },
   removing: { label: "Removing", className: "bg-muted text-muted-foreground border-border", dot: "bg-muted-foreground" },
+  switching: { label: "Switching", className: "bg-blue-500/10 text-blue-600 border-blue-500/30", dot: "bg-blue-500" },
 };
 
 export function StatusBadge({ status }: { status: ReplicationStatus }) {
@@ -65,18 +66,29 @@ export function formatLag(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)} h`;
 }
 
-const STEPS: { step: Exclude<ReplicationStep, "">; label: string }[] = [
+type Steps = { step: Exclude<ReplicationStep, "">; label: string }[];
+
+const SETUP_STEPS: Steps = [
   { step: "checking", label: "Checking both nodes" },
   { step: "preparing", label: "Preparing the primary" },
   { step: "copying", label: "Copying the database and starting the replica" },
 ];
 
-/** The set-up steps of a group being provisioned. */
-export function SetupSteps({ step }: { step: ReplicationStep }) {
-  const current = STEPS.findIndex((s) => s.step === step);
+const SWITCH_STEPS: Steps = [
+  { step: "checking", label: "Checking the replica can take over" },
+  { step: "stopping", label: "Stopping the primary (writes pause)" },
+  { step: "promoting", label: "Promoting the replica once it has every change" },
+  { step: "preparing", label: "Preparing the new primary" },
+  { step: "following", label: "Starting the old primary as the replica" },
+];
+
+/** The steps of a group being set up or switching roles. */
+export function SetupSteps({ step, switching = false }: { step: ReplicationStep; switching?: boolean }) {
+  const steps = switching ? SWITCH_STEPS : SETUP_STEPS;
+  const current = steps.findIndex((s) => s.step === step);
   return (
     <ol className="space-y-1.5">
-      {STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const done = i < current;
         const active = i === current;
         return (
@@ -99,7 +111,7 @@ export function SetupSteps({ step }: { step: ReplicationStep }) {
 /** What went wrong with a group: its error, the node's reason from the failed job, and what to do. */
 export function GroupProblems({ group: g }: { group: ReplicationGroup }) {
   const [jobError, setJobError] = useState<string | null>(null);
-  const failedJobId = g.status === "failed" ? g.failed_job_id : undefined;
+  const failedJobId = g.status === "failed" || g.status === "broken" ? g.failed_job_id : undefined;
   useEffect(() => {
     if (!failedJobId) return;
     let cancelled = false;
@@ -115,11 +127,32 @@ export function GroupProblems({ group: g }: { group: ReplicationGroup }) {
 
   return (
     <>
-      {g.status === "broken" && (
+      {g.status === "broken" && !g.error && (
         <p className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           The replica is not following the primary: a node may be offline, or the primary dropped the changes the
           replica needed. If it does not recover on its own within a few minutes, remove it and create it again.
+        </p>
+      )}
+      {g.status === "broken" && g.error && (
+        <div className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p className="flex gap-2 whitespace-pre-wrap break-words font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {g.error}
+          </p>
+          {jobError && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-background/60 p-2 font-mono text-[11px]">
+              {jobError}
+            </pre>
+          )}
+          <p>Check both containers on their nodes before acting: a switch that stopped halfway is not undone on its own.</p>
+        </div>
+      )}
+      {g.switched && g.status !== "promoted" && (
+        <p className="flex gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-700 dark:text-blue-400">
+          <Info className="h-4 w-4 shrink-0" />
+          The roles are switched: {g.primary_container}, the copy, is the primary, and the original{" "}
+          {g.replica_container} follows it. Switch the roles back before deleting the cluster.
         </p>
       )}
       {g.status === "failed" && (
@@ -133,7 +166,7 @@ export function GroupProblems({ group: g }: { group: ReplicationGroup }) {
           <p>Delete the cluster to clean up, then try again.</p>
         </div>
       )}
-      {g.status !== "failed" && g.error && (
+      {g.status !== "failed" && g.status !== "broken" && g.error && (
         <p className="whitespace-pre-wrap break-words text-xs text-destructive">{g.error}</p>
       )}
       {g.warnings.length > 0 && (
@@ -149,10 +182,10 @@ export function GroupProblems({ group: g }: { group: ReplicationGroup }) {
   );
 }
 
-type ActionKind = "promote" | "async" | "remove";
+type ActionKind = "promote" | "async" | "switch" | "remove";
 
 /**
- * The actions on a group the user can manage (promote, switch to asynchronous, delete), with their
+ * The actions on a group the user can manage (switch roles, promote, switch to asynchronous, delete), with their
  * confirmations. `onChanged` runs after an action is accepted; `onRemoved` after a delete is.
  */
 export function ReplicationActions({
@@ -187,6 +220,7 @@ export function ReplicationActions({
     setError(null);
     try {
       if (action === "promote") await DBReplicationService.promote(g.id);
+      else if (action === "switch") await DBReplicationService.switchRoles(g.id);
       else if (action === "async") await DBReplicationService.makeAsync(g.id);
       else await DBReplicationService.remove(g.id, deleteVolume);
       if (action === "remove") onRemoved?.();
@@ -202,6 +236,12 @@ export function ReplicationActions({
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-1.5">
+        {g.status === "streaming" && (
+          <Button variant="outline" size={size} className="gap-1.5" onClick={() => setAction("switch")}>
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            Switch roles
+          </Button>
+        )}
         {running && (
           <Button variant="outline" size={size} className="gap-1.5" onClick={() => setAction("promote")}>
             <Crown className="h-3.5 w-3.5" />
@@ -214,7 +254,7 @@ export function ReplicationActions({
             Make async
           </Button>
         )}
-        {!busy && (
+        {!busy && (promoted || !g.switched) && (
           <Button
             variant="outline"
             size={size}
@@ -234,6 +274,16 @@ export function ReplicationActions({
         title={`Promote the replica on ${nodeName(g.replica_node_id)}?`}
         description={`${g.replica_container} stops following ${g.primary_container} and starts accepting writes, as a database of its own. This cannot be undone: to replicate again, create a new cluster. ${g.primary_container} keeps running on ${nodeName(g.primary_node_id)}: stop the apps writing to it and point them to the replica, or the two databases will drift apart.`}
         confirmLabel="Promote"
+        loading={acting}
+        onConfirm={run}
+      />
+      <ConfirmDialog
+        open={action === "switch"}
+        onOpenChange={(open) => !open && close()}
+        title={`Make ${g.replica_container} the primary?`}
+        description={`${g.primary_container} on ${nodeName(g.primary_node_id)} stops, and ${g.replica_container} on ${nodeName(g.replica_node_id)} takes over once it has every change, then ${g.primary_container} starts again as its replica. Nothing is copied again. Writes pause for a few seconds, and the apps must then connect to ${g.replica_container}: the new primary. You can switch back the same way. If the replica cannot take over, ${g.primary_container} starts again as the primary.`}
+        confirmLabel="Switch roles"
+        destructive={false}
         loading={acting}
         onConfirm={run}
       />

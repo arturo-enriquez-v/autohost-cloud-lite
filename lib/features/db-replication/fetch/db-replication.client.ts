@@ -29,6 +29,10 @@ export async function fetchPromoteReplica(id: string): Promise<Response> {
   return fetchWithAuth(E.PROMOTE(id), { method: "POST" });
 }
 
+export async function fetchSwitchReplicationRoles(id: string): Promise<Response> {
+  return fetchWithAuth(E.SWITCH(id), { method: "POST" });
+}
+
 export async function fetchMakeReplicationAsync(id: string): Promise<Response> {
   return fetchWithAuth(E.ASYNC(id), { method: "POST" });
 }

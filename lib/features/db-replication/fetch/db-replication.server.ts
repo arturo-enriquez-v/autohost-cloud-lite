@@ -26,6 +26,10 @@ export async function promoteGroupBackend(id: string, accessToken: string) {
   return backendFetch(E.PROMOTE(encodeURIComponent(id)), { method: "POST" }, accessToken);
 }
 
+export async function switchGroupRolesBackend(id: string, accessToken: string) {
+  return backendFetch(E.SWITCH(encodeURIComponent(id)), { method: "POST" }, accessToken);
+}
+
 export async function makeGroupAsyncBackend(id: string, accessToken: string) {
   return backendFetch(E.ASYNC(encodeURIComponent(id)), { method: "POST" }, accessToken);
 }

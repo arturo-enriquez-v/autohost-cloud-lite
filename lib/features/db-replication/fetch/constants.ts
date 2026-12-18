@@ -6,6 +6,7 @@ export const API_DB_REPLICATION_ENDPOINTS = {
   GROUP: (id: string) => `/v1/db-replication/groups/${id}`,
   PROMOTE: (id: string) => `/v1/db-replication/groups/${id}/promote`,
   ASYNC: (id: string) => `/v1/db-replication/groups/${id}/async`,
+  SWITCH: (id: string) => `/v1/db-replication/groups/${id}/switch`,
 };
 
 export const CLIENT_DB_REPLICATION_ENDPOINTS = {
@@ -13,4 +14,5 @@ export const CLIENT_DB_REPLICATION_ENDPOINTS = {
   GROUP: (id: string) => `/api/db-replication/groups/${encodeURIComponent(id)}`,
   PROMOTE: (id: string) => `/api/db-replication/groups/${encodeURIComponent(id)}/promote`,
   ASYNC: (id: string) => `/api/db-replication/groups/${encodeURIComponent(id)}/async`,
+  SWITCH: (id: string) => `/api/db-replication/groups/${encodeURIComponent(id)}/switch`,
 };

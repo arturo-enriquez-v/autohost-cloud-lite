@@ -84,15 +84,17 @@ function DatabaseClusterCard({ group: g, nodeName }: { group: ReplicationGroup; 
         <p className="text-xs text-muted-foreground">
           {g.status === "provisioning"
             ? "Setting up the replica…"
-            : running
-              ? g.lag_seconds !== undefined
-                ? `Replica ${formatLag(g.lag_seconds)} behind`
-                : "Waiting for the first check"
-              : g.status === "promoted"
-                ? "The replica is a database of its own now."
-                : g.status === "failed"
-                  ? g.error ?? "The set-up failed."
-                  : "Removing…"}
+            : g.status === "switching"
+              ? "Switching the roles…"
+              : running
+                ? g.lag_seconds !== undefined
+                  ? `Replica ${formatLag(g.lag_seconds)} behind`
+                  : "Waiting for the first check"
+                : g.status === "promoted"
+                  ? "The replica is a database of its own now."
+                  : g.status === "failed"
+                    ? g.error ?? "The set-up failed."
+                    : "Removing…"}
         </p>
         <Link href={`/clusters/databases/${g.id}`} className="block">
           <Button

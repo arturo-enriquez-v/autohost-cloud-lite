@@ -8,6 +8,7 @@ import {
   fetchPromoteReplica,
   fetchReplicationGroup,
   fetchReplicationGroups,
+  fetchSwitchReplicationRoles,
 } from "../fetch/db-replication.client";
 import type { CreateReplicationRequest, ReplicationGroup } from "../interfaces/group";
 
@@ -45,6 +46,13 @@ export const DBReplicationService = {
   async promote(id: string): Promise<ReplicationGroup> {
     const res = await fetchPromoteReplica(id);
     if (!res.ok) throw new Error(await errorMessage(res, "Could not promote the replica"));
+    return res.json();
+  },
+
+  /** Starts swapping the primary and the replica. */
+  async switchRoles(id: string): Promise<ReplicationGroup> {
+    const res = await fetchSwitchReplicationRoles(id);
+    if (!res.ok) throw new Error(await errorMessage(res, "Could not switch the roles"));
     return res.json();
   },
 

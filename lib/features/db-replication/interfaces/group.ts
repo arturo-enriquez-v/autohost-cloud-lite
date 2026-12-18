@@ -11,10 +11,19 @@ export type ReplicationStatus =
   | "broken"
   | "promoted"
   | "failed"
-  | "removing";
+  | "removing"
+  | "switching";
 
-/** Set-up step while `provisioning`. */
-export type ReplicationStep = "" | "checking" | "preparing" | "copying";
+/** Step while `provisioning` (checking, preparing, copying) or `switching` (checking, stopping, promoting,
+ * preparing, following). */
+export type ReplicationStep =
+  | ""
+  | "checking"
+  | "preparing"
+  | "copying"
+  | "stopping"
+  | "promoting"
+  | "following";
 
 /** A PostgreSQL container and its streaming replica on another node (DBReplicationGroup in the API spec). */
 export interface ReplicationGroup {
@@ -30,6 +39,8 @@ export interface ReplicationGroup {
   replica_container: string;
   publish_replica: boolean;
   wal_keep_limit_mb: number;
+  /** The roles are swapped: the primary is the copy the group created, the replica the original. */
+  switched: boolean;
   /** The primary's image, by digest, that the replica runs. */
   image?: string;
   pg_version?: string;
@@ -68,7 +79,7 @@ export function isReplicationRunning(status: ReplicationStatus): boolean {
 
 /** Groups waiting for a node to report. */
 export function isReplicationBusy(status: ReplicationStatus): boolean {
-  return status === "provisioning" || status === "removing";
+  return status === "provisioning" || status === "removing" || status === "switching";
 }
 
 /** Whether a container's image looks like PostgreSQL (or a distribution of it). */

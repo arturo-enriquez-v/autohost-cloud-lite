@@ -116,7 +116,9 @@ export default function DatabaseClusterPage({ params }: { params: Promise<{ grou
         </CardHeader>
         <CardContent className="space-y-4">
           <ReplicationTopology group={g} nodeName={nodeName} />
-          {g.status === "provisioning" && <SetupSteps step={g.step} />}
+          {(g.status === "provisioning" || g.status === "switching") && (
+            <SetupSteps step={g.step} switching={g.status === "switching"} />
+          )}
           {g.status === "removing" && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Removing the replica and the database&apos;s replication
