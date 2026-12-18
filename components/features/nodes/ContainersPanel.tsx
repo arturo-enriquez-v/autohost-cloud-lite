@@ -9,11 +9,12 @@ import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, Arrow
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { SortableContainersTable } from "@/components/features/nodes/SortableContainersTable"
+import { SortableContainersTable, type ContainerNote } from "@/components/features/nodes/SortableContainersTable"
 import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
 import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
 import { ReplicateDatabaseModal } from "@/components/features/nodes/ReplicateDatabaseModal"
-import { isPostgresImage } from "@/lib/features/db-replication/interfaces/group"
+import { isPostgresImage, replicationContainers } from "@/lib/features/db-replication/interfaces/group"
+import { useReplicationGroups } from "@/lib/features/db-replication/hooks/useReplicationGroups"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
 import { useNodesContext } from "@/lib/context/nodes-context"
 import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
@@ -55,6 +56,33 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
   const postgresContainers = containers
     .filter((c) => c.state === "running" && isPostgresImage(c.image))
     .map((c) => c.name)
+  // Containers that replication depends on are marked, and stopping or removing them warns what it breaks.
+  const { groups: replicationGroups, refresh: refreshReplication } = useReplicationGroups(nodeId)
+  const nodeLabel = (id: string) => {
+    const n = allNodes.find((x) => x.id === id)
+    return n?.hostname || n?.name || id.slice(0, 8)
+  }
+  const notes = new Map<string, ContainerNote>()
+  for (const [name, { role, group: g }] of replicationContainers(replicationGroups, nodeId)) {
+    const replicaAt = `${g.replica_container} on ${nodeLabel(g.replica_node_id)}`
+    if (role === "relay") {
+      notes.set(name, {
+        label: `Replication relay of ${g.primary_container}`,
+        warning: `This container carries the replication of ${g.primary_container} to ${replicaAt}. Without it the replica stops receiving changes until AutoHost brings it back, within a few minutes. To stop replicating, remove the replica in Database replicas.`,
+      })
+    } else if (role === "replica") {
+      notes.set(name, {
+        label: `Replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}`,
+        warning: `This is the replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}: without it the replication is broken, and the primary keeps the changes it did not receive, up to the group's limit. To stop replicating, remove the replica in Database replicas.`,
+      })
+    } else {
+      notes.set(name, {
+        label: `Replicated to ${nodeLabel(g.replica_node_id)}`,
+        warning: `This database is replicated to ${replicaAt}, which stops receiving changes while it is down.${g.mode === "sync" ? " The group is synchronous: AutoHost switches it to asynchronous if the replica stops answering." : ""} If you are moving away from it, promote the replica first in Database replicas.`,
+      })
+    }
+  }
+
   const canReplicate =
     canNode(nodeId, PERMS.TERMINAL_EXEC) && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.TERMINAL_EXEC))
   const loadApps = useCallback(() => {
@@ -182,6 +210,7 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
           <SortableContainersTable
             nodeId={nodeId}
             containers={containers}
+            notes={notes}
             actionState={actionState}
             onLog={(name) => router.push(`/node/${nodeId}/logs?container=${encodeURIComponent(name)}`)}
             onAction={runAction}
@@ -206,7 +235,10 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
           nodes={allNodes}
           canReplicateTo={(id) => canNode(id, PERMS.TERMINAL_EXEC)}
           onClose={() => setAppDialog(null)}
-          onCreated={() => onReplicaCreated?.()}
+          onCreated={() => {
+            void refreshReplication()
+            onReplicaCreated?.()
+          }}
         />
       )}
       {appDialog === "uninstall" && (

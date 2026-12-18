@@ -77,3 +77,31 @@ export function isPostgresImage(image: string): boolean {
   const last = (repo.split("/").pop() ?? "").split(":")[0];
   return /^(postgres|postgresql|postgis|timescaledb(-ha)?|pgvector|supabase-postgres)$/.test(last);
 }
+
+/** What a container is to a replication group on its node. */
+export type ContainerReplicationRole = "primary" | "replica" | "relay";
+
+/** Name of the container that forwards replication connections to a primary (the agent's relayContainerName). */
+export function relayContainerName(groupId: string): string {
+  return `autohost-dbrelay-${groupId}`;
+}
+
+/**
+ * The containers of `nodeId` that take part in a replication group that is being set up or followed, by
+ * name. Failed and promoted groups no longer depend on them.
+ */
+export function replicationContainers(
+  groups: ReplicationGroup[],
+  nodeId: string
+): Map<string, { role: ContainerReplicationRole; group: ReplicationGroup }> {
+  const out = new Map<string, { role: ContainerReplicationRole; group: ReplicationGroup }>();
+  for (const group of groups) {
+    if (group.status === "failed" || group.status === "promoted") continue;
+    if (group.primary_node_id === nodeId) {
+      out.set(group.primary_container, { role: "primary", group });
+      if (group.relay) out.set(group.relay, { role: "relay", group });
+    }
+    if (group.replica_node_id === nodeId) out.set(group.replica_container, { role: "replica", group });
+  }
+  return out;
+}

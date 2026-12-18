@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useEffect, useRef, useState } from "react"
-import { GripVertical, Loader2, FileText, Play, Square, RotateCcw, Activity, Lock, Unlock, Trash2 } from "lucide-react"
+import { GripVertical, Loader2, FileText, Play, Square, RotateCcw, Activity, Lock, Unlock, Trash2, Database, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -78,8 +78,16 @@ function ContainerStateBadge({ state }: { state: string }) {
   )
 }
 
+/** What a container is to AutoHost besides a container: shown under its name, and when stopping or removing it. */
+export interface ContainerNote {
+  label: string
+  /** Shown when stopping or removing the container. */
+  warning: string
+}
+
 interface SortableRowProps {
   ctr: DockerContainer
+  note?: ContainerNote
   actionState: { name: string; action: ContainerAction } | null
   isLocked: boolean
   canAction: boolean
@@ -93,6 +101,7 @@ interface SortableRowProps {
 
 function SortableRow({
   ctr,
+  note,
   actionState,
   isLocked,
   canAction,
@@ -137,6 +146,12 @@ function SortableRow({
         >
           {ctr.name}
         </button>
+        {note && (
+          <span className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
+            <Database className="h-3 w-3 shrink-0" />
+            {note.label}
+          </span>
+        )}
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
@@ -304,6 +319,8 @@ function SortableRow({
 interface Props {
   nodeId: string
   containers: DockerContainer[]
+  /** Notes on containers AutoHost manages, by container name. */
+  notes?: Map<string, ContainerNote>
   actionState: { name: string; action: ContainerAction } | null
   onLog: (name: string) => void
   onAction: (name: string, action: ContainerAction) => Promise<void> | void
@@ -315,7 +332,7 @@ interface ConfirmModalState {
   action: ContainerAction | null
 }
 
-export function SortableContainersTable({ nodeId, containers, actionState, onLog, onAction }: Props) {
+export function SortableContainersTable({ nodeId, containers, notes, actionState, onLog, onAction }: Props) {
   const router = useRouter()
   const { can } = useNodePermissions(nodeId)
   const canAction = can(PERMS.CONTAINERS_ACTION)
@@ -468,6 +485,7 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                   <SortableRow
                     key={ctr.id}
                     ctr={ctr}
+                    note={notes?.get(ctr.name)}
                     actionState={actionState}
                     isLocked={Boolean(locks[ctr.name] || locks[ctr.id])}
                     canAction={canAction}
@@ -553,6 +571,13 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                   leaves the app&apos;s files and volumes on the node.
                 </>
               )}
+              {(confirmModal.action === "stop" || confirmModal.action === "remove") &&
+                notes?.get(confirmModal.containerName) && (
+                  <span className="mt-3 flex gap-2 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-xs text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/10 dark:text-yellow-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {notes.get(confirmModal.containerName)?.warning}
+                  </span>
+                )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="mt-3">
