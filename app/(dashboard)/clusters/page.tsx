@@ -1,20 +1,32 @@
 "use client";
 
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useClusters } from "@/lib/features/clusters/hooks/useClusters";
 import { Button } from "@/components/ui/button";
-import { Layers, Plus, Server, Cpu, RefreshCw, ArrowRight, ShieldCheck, Activity } from "lucide-react";
+import { Layers, Plus, Server, Cpu, RefreshCw, ArrowRight, ShieldCheck, Activity, Database } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useCurrentUser } from "@/lib/context/current-user-context";
+import { cn } from "@/lib/utils";
+import { DatabaseClustersTab } from "@/components/features/clusters/database/DatabaseClustersTab";
+
+type ClusterTab = "services" | "databases";
 
 export default function ClustersPage() {
-  const { clusters, loading, error, refresh } = useClusters();
-  const { user } = useCurrentUser();
+  return (
+    <Suspense fallback={null}>
+      <ClustersPageContent />
+    </Suspense>
+  );
+}
 
-  const totalNodes = clusters.reduce((acc, c) => acc + (c.nodes?.length || 0), 0);
-  const totalServices = clusters.reduce((acc, c) => acc + (c.services?.length || 0), 0);
+function ClustersPageContent() {
+  const router = useRouter();
+  const tab: ClusterTab = useSearchParams().get("type") === "databases" ? "databases" : "services";
+  const { clusters, loading, error, refresh } = useClusters();
 
   return (
     <div className="space-y-6">
@@ -22,22 +34,82 @@ export default function ClustersPage() {
       <PageHeader
         icon={Layers}
         title="Clusters"
-        description="Stateless microservice orchestration over the private VPN with predictive autoscaling."
+        description="Nodes working together: services spread over several nodes, and databases with a live copy on another node."
         actions={
-          <>
-            <Button variant="outline" size="sm" onClick={() => refresh()} disabled={loading}>
-              <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-            <Link href="/clusters/new">
+          tab === "services" ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => refresh()} disabled={loading}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+              <Link href="/clusters/new">
+                <Button size="sm" className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  Create Cluster
+                </Button>
+              </Link>
+            </>
+          ) : (
+            <Link href="/clusters/databases/new">
               <Button size="sm" className="gap-2">
                 <Plus className="h-4 w-4" />
-                Create Cluster
+                New database cluster
               </Button>
             </Link>
-          </>
+          )
         }
       />
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-border">
+        {(
+          [
+            { id: "services", label: "Service clusters", icon: Cpu, count: clusters.length },
+            { id: "databases", label: "Database clusters", icon: Database, count: null },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            onClick={() => router.replace(t.id === "services" ? "/clusters" : "/clusters?type=databases")}
+            className={cn(
+              "flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              tab === t.id
+                ? "border-primary font-semibold text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <t.icon className="h-4 w-4" />
+            {t.label}
+            {t.count !== null && t.count > 0 && <span className="text-xs text-muted-foreground">({t.count})</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === "services" ? (
+        <ServiceClustersTab clusters={clusters} loading={loading} error={error} />
+      ) : (
+        <DatabaseClustersTab />
+      )}
+    </div>
+  );
+}
+
+/** Docker Swarm clusters: stateless services spread over the nodes. */
+function ServiceClustersTab({
+  clusters,
+  loading,
+  error,
+}: Pick<ReturnType<typeof useClusters>, "clusters" | "loading" | "error">) {
+  const { user } = useCurrentUser();
+
+  const totalNodes = clusters.reduce((acc, c) => acc + (c.nodes?.length || 0), 0);
+  const totalServices = clusters.reduce((acc, c) => acc + (c.services?.length || 0), 0);
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        Stateless microservice orchestration over the private VPN with predictive autoscaling.
+      </p>
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">

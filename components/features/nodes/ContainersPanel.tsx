@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import { SortableContainersTable, type ContainerNote } from "@/components/features/nodes/SortableContainersTable"
 import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
 import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
-import { ReplicateDatabaseModal } from "@/components/features/nodes/ReplicateDatabaseModal"
 import { isPostgresImage, replicationContainers } from "@/lib/features/db-replication/interfaces/group"
 import { useReplicationGroups } from "@/lib/features/db-replication/hooks/useReplicationGroups"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
@@ -24,11 +23,9 @@ import type { MarketplaceApp } from "@/lib/types"
 
 interface ContainersPanelProps {
   nodeId: string
-  /** Called when a replica of one of the node's databases is created, to reload the node's replicas. */
-  onReplicaCreated?: () => void
 }
 
-export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelProps) {
+export function ContainersPanel({ nodeId }: ContainersPanelProps) {
   const router = useRouter()
   const {
     containers,
@@ -49,7 +46,7 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
     canManageApps && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
   const node = allNodes.find((n) => n.id === nodeId)
   const [apps, setApps] = useState<MarketplaceApp[]>([])
-  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | "replicate" | null>(null)
+  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | null>(null)
 
   // Running PostgreSQL containers can be replicated to another node. Copying a database is reading it, so the
   // API asks for terminal access on both nodes.
@@ -57,7 +54,7 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
     .filter((c) => c.state === "running" && isPostgresImage(c.image))
     .map((c) => c.name)
   // Containers that replication depends on are marked, and stopping or removing them warns what it breaks.
-  const { groups: replicationGroups, refresh: refreshReplication } = useReplicationGroups(nodeId)
+  const { groups: replicationGroups } = useReplicationGroups(nodeId)
   const nodeLabel = (id: string) => {
     const n = allNodes.find((x) => x.id === id)
     return n?.hostname || n?.name || id.slice(0, 8)
@@ -67,18 +64,21 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
     const replicaAt = `${g.replica_container} on ${nodeLabel(g.replica_node_id)}`
     if (role === "relay") {
       notes.set(name, {
-        label: `Replication relay of ${g.primary_container}`,
-        warning: `This container carries the replication of ${g.primary_container} to ${replicaAt}. Without it the replica stops receiving changes until AutoHost brings it back, within a few minutes. To stop replicating, remove the replica in Database replicas.`,
+        href: `/clusters/databases/${g.id}`,
+        label: `Gateway for ${g.primary_container}'s replica (no data)`,
+        warning: `This container carries the replication of ${g.primary_container} to ${replicaAt}. Without it the replica stops receiving changes until AutoHost brings it back, within a few minutes. To stop replicating, delete its database cluster in Clusters.`,
       })
     } else if (role === "replica") {
       notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
         label: `Replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}`,
-        warning: `This is the replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}: without it the replication is broken, and the primary keeps the changes it did not receive, up to the group's limit. To stop replicating, remove the replica in Database replicas.`,
+        warning: `This is the replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}: without it the replication is broken, and the primary keeps the changes it did not receive, up to the group's limit. To stop replicating, delete its database cluster in Clusters.`,
       })
     } else {
       notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
         label: `Replicated to ${nodeLabel(g.replica_node_id)}`,
-        warning: `This database is replicated to ${replicaAt}, which stops receiving changes while it is down.${g.mode === "sync" ? " The group is synchronous: AutoHost switches it to asynchronous if the replica stops answering." : ""} If you are moving away from it, promote the replica first in Database replicas.`,
+        warning: `This database is replicated to ${replicaAt}, which stops receiving changes while it is down.${g.mode === "sync" ? " The group is synchronous: AutoHost switches it to asynchronous if the replica stops answering." : ""} If you are moving away from it, promote the replica first in its database cluster.`,
       })
     }
   }
@@ -129,7 +129,12 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setAppDialog("replicate")}
+              onClick={() => {
+                // Straight to the database when there is only one to pick.
+                const query = new URLSearchParams({ node: nodeId })
+                if (postgresContainers.length === 1) query.set("container", postgresContainers[0])
+                router.push(`/clusters/databases/new?${query}`)
+              }}
               className="gap-2"
               title="Keep a live copy of a PostgreSQL container on another node"
             >
@@ -226,19 +231,6 @@ export function ContainersPanel({ nodeId, onReplicaCreated }: ContainersPanelPro
           canDeployOn={(id) => canNode(id, PERMS.CONTAINERS_DEPLOY)}
           onClose={() => setAppDialog(null)}
           onChanged={loadApps}
-        />
-      )}
-      {appDialog === "replicate" && (
-        <ReplicateDatabaseModal
-          nodeId={nodeId}
-          containers={postgresContainers}
-          nodes={allNodes}
-          canReplicateTo={(id) => canNode(id, PERMS.TERMINAL_EXEC)}
-          onClose={() => setAppDialog(null)}
-          onCreated={() => {
-            void refreshReplication()
-            onReplicaCreated?.()
-          }}
         />
       )}
       {appDialog === "uninstall" && (

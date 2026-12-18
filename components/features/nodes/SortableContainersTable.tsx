@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { GripVertical, Loader2, FileText, Play, Square, RotateCcw, Activity, Lock, Unlock, Trash2, Database, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -81,6 +82,8 @@ function ContainerStateBadge({ state }: { state: string }) {
 /** What a container is to AutoHost besides a container: shown under its name, and when stopping or removing it. */
 export interface ContainerNote {
   label: string
+  /** Where to manage what the container belongs to. */
+  href?: string
   /** Shown when stopping or removing the container. */
   warning: string
 }
@@ -146,12 +149,21 @@ function SortableRow({
         >
           {ctr.name}
         </button>
-        {note && (
-          <span className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
-            <Database className="h-3 w-3 shrink-0" />
-            {note.label}
-          </span>
-        )}
+        {note &&
+          (note.href ? (
+            <Link
+              href={note.href}
+              className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground hover:text-foreground hover:underline"
+            >
+              <Database className="h-3 w-3 shrink-0" />
+              {note.label}
+            </Link>
+          ) : (
+            <span className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
+              <Database className="h-3 w-3 shrink-0" />
+              {note.label}
+            </span>
+          ))}
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
