@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useNodesContext } from "@/lib/context/nodes-context";
 import { useReplicationGroups } from "@/lib/features/db-replication/hooks/useReplicationGroups";
-import { isReplicationRunning, type ReplicationGroup } from "@/lib/features/db-replication/interfaces/group";
+import { engineLabel, isReplicationRunning, type ReplicationGroup } from "@/lib/features/db-replication/interfaces/group";
 import { ReplicationTopology } from "./ReplicationTopology";
 import { ModeBadge, StatusBadge, formatLag } from "./ReplicationParts";
 
@@ -77,7 +77,7 @@ function DatabaseClusterCard({ group: g, nodeName }: { group: ReplicationGroup; 
           <StatusBadge status={g.status} />
           <ModeBadge mode={g.mode} />
         </CardTitle>
-        <CardDescription className="text-xs">{g.pg_version ?? "PostgreSQL"}</CardDescription>
+        <CardDescription className="text-xs">{engineLabel(g)}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <ReplicationTopology group={g} nodeName={nodeName} compact />

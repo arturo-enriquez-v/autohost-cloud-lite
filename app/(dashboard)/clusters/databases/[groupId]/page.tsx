@@ -13,7 +13,7 @@ import { useNodesContext } from "@/lib/context/nodes-context";
 import { usePermissions } from "@/lib/features/users/hooks/usePermissions";
 import { PERMS } from "@/lib/features/users/permissions";
 import { useReplicationGroup } from "@/lib/features/db-replication/hooks/useReplicationGroup";
-import { isReplicationRunning, type ReplicationGroup } from "@/lib/features/db-replication/interfaces/group";
+import { engineLabel, isReplicationRunning, type ReplicationGroup } from "@/lib/features/db-replication/interfaces/group";
 import { ReplicationTopology } from "@/components/features/clusters/database/ReplicationTopology";
 import {
   GroupProblems,
@@ -83,7 +83,7 @@ export default function DatabaseClusterPage({ params }: { params: Promise<{ grou
             <ModeBadge mode={g.mode} />
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {g.pg_version ?? "PostgreSQL"} · created {new Date(g.created_at).toLocaleString()}
+            {engineLabel(g)} · created {new Date(g.created_at).toLocaleString()}
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
@@ -129,33 +129,36 @@ export default function DatabaseClusterPage({ params }: { params: Promise<{ grou
 
       {isReplicationRunning(g.status) && <Health group={g} nodeName={nodeName} />}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Settings</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            <Item label="Mode">
-              {g.mode === "sync"
-                ? "Synchronous: every commit waits for the replica"
-                : "Asynchronous: the replica follows a moment behind"}
-            </Item>
-            <Item label="Most changes kept for the replica">{formatBytes(g.wal_keep_limit_mb * 1024 * 1024)}</Item>
-            <Item label="Image">
-              <span className="break-all font-mono text-xs">{g.image ?? "—"}</span>
-            </Item>
-            <Item label="Read-only connections">
-              {g.replica_port ? (
-                <span className="font-mono">
-                  {allNodes.find((n) => n.id === g.replica_node_id)?.ipVpn ?? "VPN address"}:{g.replica_port}
-                </span>
-              ) : (
-                "Not published"
-              )}
-            </Item>
-          </dl>
-        </CardContent>
-      </Card>
+      {/* Promoted, the two databases are on their own: the replication settings no longer apply. */}
+      {g.status !== "promoted" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Settings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <Item label="Mode">
+                {g.mode === "sync"
+                  ? "Synchronous: every commit waits for the replica"
+                  : "Asynchronous: the replica follows a moment behind"}
+              </Item>
+              <Item label="Most changes kept for the replica">{formatBytes(g.wal_keep_limit_mb * 1024 * 1024)}</Item>
+              <Item label="Image">
+                <span className="break-all font-mono text-xs">{g.image ?? "—"}</span>
+              </Item>
+              <Item label="Read-only connections">
+                {g.replica_port ? (
+                  <span className="font-mono">
+                    {allNodes.find((n) => n.id === g.replica_node_id)?.ipVpn ?? "VPN address"}:{g.replica_port}
+                  </span>
+                ) : (
+                  "Not published"
+                )}
+              </Item>
+            </dl>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

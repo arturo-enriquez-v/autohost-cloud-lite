@@ -105,3 +105,8 @@ export function replicationContainers(
   }
   return out;
 }
+
+/** "PostgreSQL 16.16 (Debian …)", or just "PostgreSQL" when the version is not known. */
+export function engineLabel(group: Pick<ReplicationGroup, "pg_version">): string {
+  return group.pg_version ? `PostgreSQL ${group.pg_version}` : "PostgreSQL";
+}
