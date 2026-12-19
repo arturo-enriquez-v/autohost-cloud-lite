@@ -16,6 +16,9 @@ export const API_ENDPOINTS = {
     REFRESH: "/v1/auth/refresh",
     VERIFY_EMAIL: "/v1/auth/verify-email",
     RESEND_VERIFICATION: "/v1/auth/resend-verification",
+    FORGOT_PASSWORD: "/v1/auth/forgot-password",
+    RESET_PASSWORD: "/v1/auth/reset-password",
+    SETUP_STATUS: "/v1/auth/setup-status",
   },
   NODES: {
     LIST: "/v1/nodes",

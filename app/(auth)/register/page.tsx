@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Lock, Mail, User } from "lucide-react"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
-import { CheckYourInbox } from "@/components/features/auth/ResendVerification"
+import { CheckYourInbox } from "@/components/features/auth/EmailLinks"
 
 function GoogleIcon() {
   return (

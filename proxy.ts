@@ -34,13 +34,14 @@ export function proxy(req: NextRequest) {
   const access  = req.cookies.get("access_token")?.value
   const refresh = req.cookies.get("refresh_token")?.value
   const isSharePortal = req.nextUrl.pathname.startsWith("/share/")
-  // Opens from an email link, signed in or not: it signs in as the verified account.
-  const isVerifyEmail = req.nextUrl.pathname === "/verify-email"
-  if (isSharePortal || isVerifyEmail) {
+  // Open from an email link, signed in or not: they sign in as the account the link belongs to.
+  const isEmailLink = req.nextUrl.pathname === "/verify-email" || req.nextUrl.pathname === "/reset-password"
+  if (isSharePortal || isEmailLink) {
     return NextResponse.next()
   }
   const isPublic = req.nextUrl.pathname.startsWith("/login")
                 || req.nextUrl.pathname.startsWith("/register")
+                || req.nextUrl.pathname === "/forgot-password"
 
   if (!access && !isPublic) {
     if (refresh) {

@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Lock, Mail } from "lucide-react"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
 import { safeNextPath } from "@/lib/safe-next"
-import { ResendVerification } from "@/components/features/auth/ResendVerification"
+import { ResendVerification } from "@/components/features/auth/EmailLinks"
+import { useSetupStatus } from "@/lib/features/auth/hooks/useSetupStatus"
 
 const NOT_VERIFIED = "email address not verified"
 
@@ -28,6 +29,7 @@ function LoginForm() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unverified, setUnverified] = useState(false)
+  const setup = useSetupStatus()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -112,9 +114,11 @@ function LoginForm() {
           />
           Remember me
         </label>
-        <Link href="#" className="text-primary hover:text-primary/80 transition-colors">
-          Forgot password?
-        </Link>
+        {setup?.password_reset && (
+          <Link href="/forgot-password" className="text-primary hover:text-primary/80 transition-colors">
+            Forgot password?
+          </Link>
+        )}
       </div>
 
       {!!error && (

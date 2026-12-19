@@ -5,11 +5,11 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { useResendVerification } from "@/lib/features/auth/hooks/useEmailVerification"
+import { type EmailLinkSender, useResendVerification } from "@/lib/features/auth/hooks/useEmailLinks"
 
-/** Button that sends a new verification link to `email`, disabled for a minute after each send. */
-export function ResendVerification({ email, label = "Resend email" }: { email: string; label?: string }) {
-  const { resend, sending, sentAt, error, cooldownSeconds } = useResendVerification(email)
+/** Button that asks for an emailed link, disabled for a minute after each send. */
+export function SendLinkButton({ link, label }: { link: EmailLinkSender; label: string }) {
+  const { resend, sending, sentAt, error, cooldownSeconds } = link
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -18,7 +18,8 @@ export function ResendVerification({ email, label = "Resend email" }: { email: s
     return () => clearInterval(id)
   }, [sentAt])
 
-  const wait = sentAt === null ? 0 : Math.min(cooldownSeconds, Math.max(0, cooldownSeconds - Math.floor((now - sentAt) / 1000)))
+  const wait =
+    sentAt === null ? 0 : Math.min(cooldownSeconds, Math.max(0, cooldownSeconds - Math.floor((now - sentAt) / 1000)))
 
   return (
     <div className="space-y-2">
@@ -28,6 +29,12 @@ export function ResendVerification({ email, label = "Resend email" }: { email: s
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
+}
+
+/** Sends a new verification link to `email`. */
+export function ResendVerification({ email, label = "Resend email" }: { email: string; label?: string }) {
+  const link = useResendVerification(email)
+  return <SendLinkButton link={link} label={label} />
 }
 
 /** Shown after signing up when the server asks for email verification. */

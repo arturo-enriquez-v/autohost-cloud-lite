@@ -73,3 +73,32 @@ export async function refreshTokenBackend() {
     method: "POST",
   });
 }
+
+/**
+ * Emails a password reset link
+ */
+export async function forgotPasswordBackend(email: string, headers: Record<string, string> = {}) {
+  return backendFetch(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ email }),
+  });
+}
+
+/**
+ * Sets a new password with a reset link; signs in on success
+ */
+export async function resetPasswordBackend(token: string, password: string, headers: Record<string, string> = {}) {
+  return backendFetch(API_ENDPOINTS.AUTH.RESET_PASSWORD, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+/**
+ * Sign-up and sign-in options of this server
+ */
+export async function setupStatusBackend() {
+  return backendFetch(API_ENDPOINTS.AUTH.SETUP_STATUS, { method: "GET" });
+}

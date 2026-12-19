@@ -10,8 +10,8 @@ import { Mail } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
-import { ResendVerification } from "@/components/features/auth/ResendVerification"
-import { verifyEmailToken } from "@/lib/features/auth/hooks/useEmailVerification"
+import { ResendVerification } from "@/components/features/auth/EmailLinks"
+import { verifyEmailToken } from "@/lib/features/auth/hooks/useEmailLinks"
 
 function VerifyEmail() {
   const token = useSearchParams()?.get("token") ?? ""

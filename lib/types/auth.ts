@@ -27,3 +27,12 @@ export interface User {
   projects?: import("@/lib/features/users/interfaces/user").ProjectMembership[];
   node_permissions?: import("@/lib/features/users/interfaces/user").NodePermissionGrant[];
 }
+
+/** Sign-up and sign-in options of the server (GET /v1/auth/setup-status). */
+export interface SetupStatus {
+  needs_setup: boolean;
+  allow_registration: boolean;
+  google_oauth_enabled: boolean;
+  email_verification?: boolean;
+  password_reset?: boolean;
+}
