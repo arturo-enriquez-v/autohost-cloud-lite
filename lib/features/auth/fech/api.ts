@@ -16,10 +16,33 @@ export async function loginBackend(data: LoginRequest, headers: Record<string, s
 /**
  * Realiza registro en el backend
  */
-export async function registerBackend(data: RegisterRequest) {
+export async function registerBackend(data: RegisterRequest, headers: Record<string, string> = {}) {
   return backendFetch(API_ENDPOINTS.AUTH.REGISTER, {
     method: "POST",
+    headers,
     body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Consumes an email verification link; signs in on success
+ */
+export async function verifyEmailBackend(token: string, headers: Record<string, string> = {}) {
+  return backendFetch(API_ENDPOINTS.AUTH.VERIFY_EMAIL, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ token }),
+  });
+}
+
+/**
+ * Sends a new verification link to an unverified account
+ */
+export async function resendVerificationBackend(email: string, headers: Record<string, string> = {}) {
+  return backendFetch(API_ENDPOINTS.AUTH.RESEND_VERIFICATION, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ email }),
   });
 }
 

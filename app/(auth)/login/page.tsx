@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Lock, Mail } from "lucide-react"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
 import { safeNextPath } from "@/lib/safe-next"
+import { ResendVerification } from "@/components/features/auth/ResendVerification"
+
+const NOT_VERIFIED = "email address not verified"
 
 /** Where to go after signing in: `next` if it is a page of this site, else the dashboard. */
 function loginTarget(next: string | null | undefined): string {
@@ -24,11 +27,13 @@ function LoginForm() {
   const [remember, setRemember] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [unverified, setUnverified] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
     setError(null)
+    setUnverified(false)
 
     try {
       const res = await fetch("/api/auth/login", {
@@ -40,6 +45,11 @@ function LoginForm() {
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
+        if (res.status === 403 && data?.error === NOT_VERIFIED) {
+          setUnverified(true)
+          setError("Confirm your email address first: open the link we sent you.")
+          return
+        }
         const msg = data?.error || data?.message || "Invalid credentials"
         setError(msg)
         return
@@ -110,6 +120,7 @@ function LoginForm() {
       {!!error && (
         <p className="text-sm text-red-600">{error}</p>
       )}
+      {unverified && <ResendVerification email={email} label="Resend verification email" />}
 
       <Button
         type="submit"

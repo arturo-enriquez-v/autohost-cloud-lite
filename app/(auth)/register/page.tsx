@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Lock, Mail, User } from "lucide-react"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
+import { CheckYourInbox } from "@/components/features/auth/ResendVerification"
 
 function GoogleIcon() {
   return (
@@ -30,6 +31,7 @@ export default function RegisterPage() {
   })
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -66,18 +68,18 @@ export default function RegisterPage() {
         setError(msg)
         return
       }
+      if (data?.verification_required) {
+        setPendingEmail(formData.email)
+        return
+      }
 
-      // Registration successful
+      // Hard redirect so the proxy sees the new session cookies
+      window.location.href = "/"
     } catch {
       setError("Network error")
     } finally {
       setIsLoading(false)
     }
-   
-    
-
-    // Redirect to dashboard
-    window.location.href = "/"
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -101,6 +103,18 @@ export default function RegisterPage() {
 
         {/* Register Form */}
         <div className="rounded-lg border border-border bg-card p-8 shadow-lg">
+          {pendingEmail ? (
+            <>
+              <CheckYourInbox email={pendingEmail} />
+              <div className="mt-6 text-center text-sm text-muted-foreground">
+                Already verified?{" "}
+                <Link href="/login" className="text-primary hover:text-primary/80 transition-colors font-medium">
+                  Sign in
+                </Link>
+              </div>
+            </>
+          ) : (
+          <>
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="name" className="text-sm font-medium text-foreground">
@@ -240,6 +254,8 @@ export default function RegisterPage() {
               Sign in
             </Link>
           </div>
+          </>
+          )}
         </div>
 
         {/* Footer */}
