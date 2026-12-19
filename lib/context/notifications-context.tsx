@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react"
 import { usePathname } from "next/navigation"
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context"
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval"
 import {
   fetchNotificationSummary,
   acknowledgeNotifications,
@@ -51,43 +53,26 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     }
   }, [])
 
-  // Initial load and periodic polling (every 20 seconds, only when tab is visible)
+  // New alerts arrive as alert.created events. External logs have no event, so the summary is still polled:
+  // every 20 s without the event stream, every 60 s with it. Hidden tabs do not poll.
   useEffect(() => {
     loadSummary()
-
-    let intervalId: NodeJS.Timeout | null = null
-
-    const startPolling = () => {
-      if (!intervalId && !document.hidden) {
-        intervalId = setInterval(loadSummary, 20000)
-      }
-    }
-
-    const stopPolling = () => {
-      if (intervalId) {
-        clearInterval(intervalId)
-        intervalId = null
-      }
-    }
-
-    startPolling()
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        stopPolling()
-      } else {
-        loadSummary()
-        startPolling()
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange)
-
-    return () => {
-      stopPolling()
-      document.removeEventListener("visibilitychange", handleVisibilityChange)
-    }
   }, [loadSummary])
+  const eventsConnected = useEventsConnected()
+  useVisibleInterval(loadSummary, eventsConnected ? 60_000 : 20_000)
+
+  const eventReload = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useAppEvents((e) => {
+    if (e.type !== "alert.created" && e.type !== "resync") return
+    if (eventReload.current) return
+    eventReload.current = setTimeout(() => {
+      eventReload.current = null
+      loadSummary()
+    }, 1000)
+  })
+  useEffect(() => () => {
+    if (eventReload.current) clearTimeout(eventReload.current)
+  }, [])
 
   const markAlertsAsRead = useCallback(async () => {
     setUnreadAlerts(0)

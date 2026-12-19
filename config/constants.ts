@@ -19,7 +19,7 @@ export const API_ENDPOINTS = {
     LIST: "/v1/nodes",
     WITH_METRICS: "/v1/nodes/with-metrics",
     DETAIL: (id: string) => `/v1/nodes/${id}`,
-    UPDATE: "/v1/nodes",
+    UPDATE: (id: string) => `/v1/nodes/${id}`,
     DELETE: (id: string) => `/v1/nodes/${id}`,
   },
   ENROLLMENTS: {
@@ -61,14 +61,6 @@ export const API_ENDPOINTS = {
     ASSIGN_NODE: (projectId: string, nodeId: string) => `/v1/projects/${projectId}/nodes/${nodeId}`,
     REMOVE_NODE: (projectId: string, nodeId: string) => `/v1/projects/${projectId}/nodes/${nodeId}`,
   },
-  SERVICE_MONITORS: {
-    LIST: "/v1/service-monitors",
-    CREATE: "/v1/service-monitors",
-    UPDATE: (id: string) => `/v1/service-monitors/${id}`,
-    DELETE: (id: string) => `/v1/service-monitors/${id}`,
-    HISTORY: (id: string) => `/v1/service-monitors/${id}/history`,
-    UPTIME: (id: string) => `/v1/service-monitors/${id}/uptime`,
-  },
   CADDY_ROUTES: {
     BY_NODE: (nodeId: string) => `/v1/caddy-routes/${nodeId}`,
     DELETE: (nodeId: string, domain: string) => `/v1/caddy-routes/${nodeId}/${domain}`,
@@ -88,6 +80,7 @@ export const API_ENDPOINTS = {
     UPDATE: (id: string) => `/v1/telegram-bots/${id}`,
     DELETE: (id: string) => `/v1/telegram-bots/${id}`,
     TEST: "/v1/telegram-bots/test",
+    TEST_SAVED: (id: string) => `/v1/telegram-bots/${id}/test`,
   },
 } as const;
 

@@ -19,21 +19,28 @@ import {
   FileText,
   Network,
   Share2,
+  Globe,
   CreditCard,
   Activity,
   Zap,
   Receipt,
+  FolderOpen,
+  Users,
+  Plug,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useRouter, usePathname } from "next/navigation"
 import { useProjects } from "@/lib/features/projects/hooks/useProjects"
 import { useProjectContext } from "@/lib/context/project-context"
+import { useCurrentUser } from "@/lib/context/current-user-context"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { AutohostLogo } from "@/components/ui/AutohostLogo"
 import { useNotifications } from "@/lib/context/notifications-context"
+import { useExperimental } from "@/lib/context/features-context"
+import type { ExperimentalFeature } from "@/lib/features/server-features/interfaces"
 
 interface SidebarProps {
   isCollapsed: boolean
@@ -42,10 +49,20 @@ interface SidebarProps {
   onClose: () => void
 }
 
-const coreMenuItemsTop = [
+type NavItem = {
+  id: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  path: string
+  /** Shown only when the server enables this experimental feature, with a "Beta" mark. */
+  experimental?: ExperimentalFeature
+}
+
+const coreMenuItemsTop: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, path: "/" },
   { id: "nodes", label: "Nodes", icon: Server, path: "/nodes" },
-  { id: "clusters", label: "Clusters", icon: Layers, path: "/clusters" },
+  { id: "files", label: "Files", icon: FolderOpen, path: "/files" },
+  { id: "clusters", label: "Clusters", icon: Layers, path: "/clusters", experimental: "clusters" },
 ]
 
 const coreMenuItemsBottom = [
@@ -57,10 +74,15 @@ const operationsMenuItems = [
   { id: "external-logs", label: "External Logs", icon: FileText, path: "/logs" },
   { id: "reports", label: "Reports", icon: Mail, path: "/reports" },
   { id: "schedules", label: "Schedules", icon: Calendar, path: "/schedules" },
+  { id: "connectors", label: "Connectors", icon: Plug, path: "/connectors" },
 ]
 
 const adminMenuItems = [
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
+]
+
+const platformAdminMenuItems = [
+  { id: "users", label: "Users & Permissions", icon: Users, path: "/users" },
 ]
 
 const IS_COMMUNITY = process.env.NEXT_PUBLIC_EDITION === "community"
@@ -71,8 +93,12 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
   const { projects, createProject } = useProjects()
   const { selectedProject, setSelectedProject } = useProjectContext()
   const { unreadAlerts, unreadLogs } = useNotifications()
+  const { isAdmin } = useCurrentUser()
+  const clusters = useExperimental("clusters")
+  const topItems = coreMenuItemsTop.filter((i) => !i.experimental || (i.experimental === "clusters" && clusters.enabled))
+  const settingsItems = isAdmin ? [...platformAdminMenuItems, ...adminMenuItems] : []
   const [projectsOpen, setProjectsOpen] = useState(true)
-  const [networkingOpen, setNetworkingOpen] = useState(false)
+  const [networkingOpen, setNetworkingOpen] = useState(() => pathname?.startsWith("/networking") ?? false)
   const [billingOpen, setBillingOpen] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [nameInput, setNameInput] = useState("")
@@ -98,7 +124,7 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
       setCreateOpen(false)
       setNameInput("")
     } catch (e: unknown) {
-      setFormError(e instanceof Error ? e.message : "Error al crear proyecto")
+      setFormError(e instanceof Error ? e.message : "Failed to create project")
     } finally {
       setSubmitting(false)
     }
@@ -159,13 +185,15 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
             </button>
           ))}
 
-          <button
-            onClick={() => { setNameInput(""); setFormError(null); setCreateOpen(true) }}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/60 hover:bg-[#70AEFF]/15 hover:text-[#70AEFF] transition-colors"
-          >
-            <Plus className="h-4 w-4 shrink-0" />
-            <span>New Project</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => { setNameInput(""); setFormError(null); setCreateOpen(true) }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/60 hover:bg-[#70AEFF]/15 hover:text-[#70AEFF] transition-colors"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>New Project</span>
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -234,6 +262,18 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
               <Share2 className="h-4 w-4 shrink-0 opacity-70" />
               <span>Topology</span>
             </button>
+            <button
+              onClick={() => navigate("/networking/proxy")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                pathname === "/networking/proxy"
+                  ? "bg-[#70AEFF]/20 text-[#70AEFF] font-semibold"
+                  : "text-sidebar-foreground/80 hover:bg-[#70AEFF]/15 hover:text-[#70AEFF]"
+              )}
+            >
+              <Globe className="h-4 w-4 shrink-0 opacity-70" />
+              <span>Proxy</span>
+            </button>
           </div>
         )}
       </div>
@@ -277,7 +317,7 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
   }
 
   const renderNavItemList = (
-    items: Array<{ id: string; label: string; icon: React.ComponentType<{ className?: string }>; path: string }>,
+    items: NavItem[],
     collapsed: boolean
   ) => (
     <>
@@ -327,6 +367,11 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
             {!collapsed && (
               <>
                 <span className="flex-1 text-left truncate">{item.label}</span>
+                {item.experimental && (
+                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-500">
+                    Beta
+                  </span>
+                )}
                 {count > 0 && (
                   <span
                     className={cn(
@@ -351,27 +396,27 @@ export function Sidebar({ isCollapsed, isMobileOpen, onToggle, onClose }: Sideba
         <>
           {renderProjectsCollapsed()}
           <div className="my-2 border-t border-border" />
-          {renderNavItemList(coreMenuItemsTop, true)}
+          {renderNavItemList(topItems, true)}
           {renderNetworkingSection(true)}
           {renderNavItemList(coreMenuItemsBottom, true)}
           <div className="my-2 border-t border-border" />
           {renderNavItemList(operationsMenuItems, true)}
           <div className="my-2 border-t border-border" />
           {renderBillingSection(true)}
-          {renderNavItemList(adminMenuItems, true)}
+          {renderNavItemList(settingsItems, true)}
         </>
       ) : (
         <>
           {renderProjectsSection()}
           <div className="my-2 border-t border-border" />
-          {renderNavItemList(coreMenuItemsTop, false)}
+          {renderNavItemList(topItems, false)}
           {renderNetworkingSection(false)}
           {renderNavItemList(coreMenuItemsBottom, false)}
           <div className="my-2 border-t border-border" />
           {renderNavItemList(operationsMenuItems, false)}
           <div className="my-2 border-t border-border" />
           {renderBillingSection(false)}
-          {renderNavItemList(adminMenuItems, false)}
+          {renderNavItemList(settingsItems, false)}
         </>
       )}
     </nav>

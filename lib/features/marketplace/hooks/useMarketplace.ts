@@ -1,10 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import type { Node } from "@/lib/types";
 import { NodesService } from "@/lib/features/nodes/nodes/services/nodes.service";
 import { MarketplaceService } from "../services/marketplace.service";
 import type { AppCatalogEntry, DeployAppResponse, MarketplaceApp } from "../interfaces/marketplace";
+
+/** Installed apps of every node; a node that fails to answer is skipped. */
+async function fetchInstalled(nodes: Node[]): Promise<MarketplaceApp[]> {
+    const perNode = await Promise.all(
+        nodes.map(async (node) => {
+            try {
+                return (await MarketplaceService.getAppsByNode(node.id)) as MarketplaceApp[];
+            } catch {
+                return [];
+            }
+        }),
+    );
+    return perNode.flat();
+}
+
+/** How often the installed apps are refreshed while an install is in progress. */
+const INSTALL_POLL_MS = 5000;
 
 export function useMarketplace() {
     const [apps, setApps] = useState<AppCatalogEntry[]>([]);
@@ -26,19 +45,7 @@ export function useMarketplace() {
 
             setApps(appsData);
             setNodes(nodesData);
-
-            const allInstalled: MarketplaceApp[] = [];
-            await Promise.all(
-                nodesData.map(async (node) => {
-                    try {
-                        const data: MarketplaceApp[] = await MarketplaceService.getAppsByNode(node.id);
-                        allInstalled.push(...data);
-                    } catch {
-                        // ignore per-node errors
-                    }
-                })
-            );
-            setInstalled(allInstalled);
+            setInstalled(await fetchInstalled(nodesData));
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unexpected error");
         } finally {
@@ -47,22 +54,44 @@ export function useMarketplace() {
     }, []);
 
     const deploy = useCallback(
-        async (nodeId: string, appName: string, envVars: Record<string, string>): Promise<DeployAppResponse> => {
-            return MarketplaceService.deployApp(nodeId, appName, envVars);
+        async (
+            nodeId: string,
+            appName: string,
+            envVars: Record<string, string>,
+            devices: string[] = [],
+        ): Promise<DeployAppResponse> => {
+            return MarketplaceService.deployApp(nodeId, appName, envVars, devices);
         },
         [],
     );
 
     function handleDeploySuccess() {
+        const name = selectedApp?.display_name ?? "The app";
         setSelectedApp(null);
-        setSuccessMsg("App deployment started! Check the job status for updates.");
-        load();
-        setTimeout(() => setSuccessMsg(null), 5000);
+        setSuccessMsg(`${name} is being installed. Its status and any error show on its card.`);
+        fetchInstalled(nodes).then(setInstalled);
+        setTimeout(() => setSuccessMsg(null), 8000);
     }
 
     useEffect(() => {
         load();
     }, [load]);
+
+    // Refresh while an install runs, so the card shows when it finishes or why it failed.
+    const installing = installed.some((i) => i.status === "installing");
+    // With the event stream connected, the install's job result arrives as an event: no polling then.
+    const eventsConnected = useEventsConnected();
+    useVisibleInterval(() => {
+        fetchInstalled(nodes).then(setInstalled);
+    }, installing && !eventsConnected ? INSTALL_POLL_MS : null);
+    useAppEvents((e) => {
+        const relevant =
+            (e.type === "job.updated" && e.data.command_type === "install_app") ||
+            // A migration that ends adds the app on its target node.
+            (e.type === "app_migration.updated" && (e.data.status === "completed" || e.data.status === "failed")) ||
+            (e.type === "resync" && installing);
+        if (relevant) fetchInstalled(nodes).then(setInstalled);
+    });
 
     return {
         apps,

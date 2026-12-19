@@ -17,6 +17,27 @@ export async function saveNodeAlertConfig(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, nodeId }),
   });
-  if (!res.ok) throw new Error("Failed to save alert config");
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to save alert config");
+  }
   return res.json();
+}
+
+/**
+ * Sends a test message with the node's saved Telegram settings, to `chatId` when given. Returns
+ * "unsupported" when the API has no such endpoint yet (older APIs).
+ */
+export async function testNodeAlertConfig(nodeId: string, chatId?: string): Promise<"ok" | "unsupported"> {
+  const res = await fetchWithAuth(CLIENT_API_ALERT_ENDPOINTS.NODE_ALERTS.TEST(nodeId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(chatId ? { telegram_chat_id: chatId } : {}),
+  });
+  if (res.status === 404 || res.status === 405) return "unsupported";
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to send test message");
+  }
+  return "ok";
 }

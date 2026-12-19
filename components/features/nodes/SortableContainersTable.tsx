@@ -16,7 +16,8 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useEffect, useRef, useState } from "react"
-import { GripVertical, Loader2, FileText, Play, Square, RotateCcw, Activity, Lock, Unlock } from "lucide-react"
+import Link from "next/link"
+import { GripVertical, Loader2, FileText, Play, Square, RotateCcw, Activity, Lock, Unlock, Trash2, Database, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -38,10 +39,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import type { DockerContainer } from "@/lib/types"
-import type { ContainerAction } from "@/lib/features/nodes/containers/hooks/useContainers"
+import { containerPorts } from "@/lib/features/nodes/containers/ports"
+import type { ContainerAction } from "@/lib/features/nodes/types"
 import { useRouter } from "next/navigation"
 import { fetchContainerSettings, saveContainerSettings } from "@/lib/features/nodes/api"
+import { useNodePermissions } from "@/lib/features/users/hooks/usePermissions"
+import { PERMS } from "@/lib/features/users/permissions"
 import { toast } from "sonner"
+import { memoryNotMeasured, MEMORY_NOT_MEASURED_HINT } from "@/lib/utils/container-memory"
 
 function applyStoredOrder(containers: DockerContainer[], stored: string[]): DockerContainer[] {
   if (!stored || stored.length === 0) return containers
@@ -74,10 +79,23 @@ function ContainerStateBadge({ state }: { state: string }) {
   )
 }
 
+/** What a container is to AutoHost besides a container: shown under its name, and when stopping or removing it. */
+export interface ContainerNote {
+  label: string
+  /** Where to manage what the container belongs to. */
+  href?: string
+  /** Shown when stopping or removing the container. */
+  warning: string
+}
+
 interface SortableRowProps {
   ctr: DockerContainer
+  note?: ContainerNote
   actionState: { name: string; action: ContainerAction } | null
   isLocked: boolean
+  canAction: boolean
+  canSettings: boolean
+  canLogs: boolean
   onToggleLock: () => void
   onLog: () => void
   onMetricsAndBackups: () => void
@@ -86,8 +104,12 @@ interface SortableRowProps {
 
 function SortableRow({
   ctr,
+  note,
   actionState,
   isLocked,
+  canAction,
+  canSettings,
+  canLogs,
   onToggleLock,
   onLog,
   onMetricsAndBackups,
@@ -106,6 +128,7 @@ function SortableRow({
   const anyActing = actionState !== null
   const isRunning = ctr.state === "running"
   const isExited = ctr.state === "exited" || ctr.state === "stopped"
+  const ports = containerPorts(ctr)
 
   return (
     <TableRow ref={setNodeRef} style={style}>
@@ -126,6 +149,21 @@ function SortableRow({
         >
           {ctr.name}
         </button>
+        {note &&
+          (note.href ? (
+            <Link
+              href={note.href}
+              className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground hover:text-foreground hover:underline"
+            >
+              <Database className="h-3 w-3 shrink-0" />
+              {note.label}
+            </Link>
+          ) : (
+            <span className="mt-0.5 flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
+              <Database className="h-3 w-3 shrink-0" />
+              {note.label}
+            </span>
+          ))}
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
@@ -135,109 +173,155 @@ function SortableRow({
           )}
         </div>
       </TableCell>
+      <TableCell className="hidden sm:table-cell">
+        {ports.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {ports.map((p) => (
+              <span
+                key={`${p.public}/${p.protocol}`}
+                title={`Host ${p.public} → container ${p.private}/${p.protocol}`}
+                className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-foreground"
+              >
+                {p.public}
+                {p.protocol !== "tcp" && <span className="text-muted-foreground">/{p.protocol}</span>}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs font-mono text-muted-foreground">—</span>
+        )}
+      </TableCell>
       <TableCell className="hidden sm:table-cell text-xs font-mono text-muted-foreground">
         {ctr.cpu ?? "—"}
       </TableCell>
       <TableCell className="hidden sm:table-cell text-xs font-mono text-muted-foreground">
-        {ctr.mem ? (
+        {memoryNotMeasured(ctr.mem) ? (
+          <span title={MEMORY_NOT_MEASURED_HINT} className="cursor-help underline decoration-dotted">
+            n/a
+          </span>
+        ) : ctr.mem ? (
           <span className="flex flex-col gap-0.5">
             <span>{ctr.mem}</span>
-            {ctr.memPerc && (
-              <span className="text-[10px] text-muted-foreground/60">{ctr.memPerc}</span>
+            {ctr.mem_perc && (
+              <span className="text-[10px] text-muted-foreground/60">{ctr.mem_perc}</span>
             )}
           </span>
         ) : "—"}
       </TableCell>
       <TableCell>
         <div className="flex items-center justify-end gap-1">
-          {/* Botón unificado: Métricas y Respaldos */}
+          {/* Unified button: Metrics & Backups */}
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
-            title="Métricas y Respaldos"
+            title="Metrics & Backups"
             onClick={onMetricsAndBackups}
           >
             <Activity className="h-4 w-4" />
           </Button>
 
           {/* Logs */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            title="Logs"
-            onClick={onLog}
-          >
-            <FileText className="h-4 w-4" />
-          </Button>
+          {canLogs && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              title="Logs"
+              onClick={onLog}
+            >
+              <FileText className="h-4 w-4" />
+            </Button>
+          )}
 
-          {/* Candado de protección contra acciones */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className={`h-8 w-8 transition-colors ${
-              isLocked
-                ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
-                : "text-muted-foreground/30 hover:text-muted-foreground hover:bg-secondary/50"
-            }`}
-            title={
-              isLocked
-                ? "Acciones bloqueadas por candado (clic para desbloquear)"
-                : "Acciones desbloqueadas (clic para bloquear y proteger)"
-            }
-            onClick={onToggleLock}
-          >
-            {isLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-          </Button>
+          {/* Action protection lock */}
+          {canSettings && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 transition-colors ${
+                isLocked
+                  ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                  : "text-muted-foreground/30 hover:text-muted-foreground hover:bg-secondary/50"
+              }`}
+              title={
+                isLocked
+                  ? "Actions locked (click to unlock)"
+                  : "Actions unlocked (click to lock & protect)"
+              }
+              onClick={onToggleLock}
+            >
+              {isLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+            </Button>
+          )}
 
-          {/* Iniciar */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-green-500 hover:text-green-400 hover:bg-green-500/10 disabled:opacity-30"
-            title={isLocked ? "Acción protegida por candado" : "Iniciar contenedor"}
-            disabled={anyActing || isRunning || isLocked}
-            onClick={() => onRequestAction("start")}
-          >
-            {isActing && actionState?.action === "start" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-          </Button>
+          {canAction && (
+            <>
+              {/* Start */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-green-500 hover:text-green-400 hover:bg-green-500/10 disabled:opacity-30"
+                title={isLocked ? "Action protected by lock" : "Start container"}
+                disabled={anyActing || isRunning || isLocked}
+                onClick={() => onRequestAction("start")}
+              >
+                {isActing && actionState?.action === "start" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+              </Button>
 
-          {/* Apagar / Detener */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30"
-            title={isLocked ? "Acción protegida por candado" : "Detener contenedor"}
-            disabled={anyActing || isExited || isLocked}
-            onClick={() => onRequestAction("stop")}
-          >
-            {isActing && actionState?.action === "stop" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-          </Button>
+              {/* Stop */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30"
+                title={isLocked ? "Action protected by lock" : "Stop container"}
+                disabled={anyActing || isExited || isLocked}
+                onClick={() => onRequestAction("stop")}
+              >
+                {isActing && actionState?.action === "stop" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Square className="h-4 w-4" />
+                )}
+              </Button>
 
-          {/* Reiniciar */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-amber-500 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-30"
-            title={isLocked ? "Acción protegida por candado" : "Reiniciar contenedor"}
-            disabled={anyActing || isLocked}
-            onClick={() => onRequestAction("restart")}
-          >
-            {isActing && actionState?.action === "restart" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RotateCcw className="h-4 w-4" />
-            )}
-          </Button>
+              {/* Restart */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-amber-500 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-30"
+                title={isLocked ? "Action protected by lock" : "Restart container"}
+                disabled={anyActing || isLocked}
+                onClick={() => onRequestAction("restart")}
+              >
+                {isActing && actionState?.action === "restart" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-4 w-4" />
+                )}
+              </Button>
+
+              {/* Remove / Delete */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-30"
+                title={isLocked ? "Action protected by lock" : "Remove container"}
+                disabled={anyActing || isLocked}
+                onClick={() => onRequestAction("remove")}
+              >
+                {isActing && actionState?.action === "remove" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </Button>
+            </>
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -247,6 +331,8 @@ function SortableRow({
 interface Props {
   nodeId: string
   containers: DockerContainer[]
+  /** Notes on containers AutoHost manages, by container name. */
+  notes?: Map<string, ContainerNote>
   actionState: { name: string; action: ContainerAction } | null
   onLog: (name: string) => void
   onAction: (name: string, action: ContainerAction) => Promise<void> | void
@@ -258,8 +344,12 @@ interface ConfirmModalState {
   action: ContainerAction | null
 }
 
-export function SortableContainersTable({ nodeId, containers, actionState, onLog, onAction }: Props) {
+export function SortableContainersTable({ nodeId, containers, notes, actionState, onLog, onAction }: Props) {
   const router = useRouter()
+  const { can } = useNodePermissions(nodeId)
+  const canAction = can(PERMS.CONTAINERS_ACTION)
+  const canSettings = can(PERMS.CONTAINERS_SETTINGS)
+  const canLogs = can(PERMS.LOGS_READ)
   const [sorted, setSorted] = useState<DockerContainer[]>([])
   const [locks, setLocks] = useState<Record<string, boolean>>({})
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState>({
@@ -326,7 +416,7 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
         })
       } catch (err) {
         console.error("Failed to save container order:", err)
-        toast.error("No se pudo guardar el orden de los contenedores en el servidor")
+        toast.error("Could not save container order on server")
       }
     }
   }
@@ -347,8 +437,8 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
       })
       toast.success(
         nextLocked
-          ? `Acciones bloqueadas para ${containerName}`
-          : `Acciones desbloqueadas para ${containerName}`
+          ? `Actions locked for ${containerName}`
+          : `Actions unlocked for ${containerName}`
       )
     } catch (err) {
       console.error("Failed to save container lock:", err)
@@ -356,13 +446,13 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
       const revertedLocks = { ...locksRef.current, [containerName]: currentLocked }
       locksRef.current = revertedLocks
       setLocks(revertedLocks)
-      toast.error("No se pudo guardar la configuración de bloqueo")
+      toast.error("Could not save lock configuration")
     }
   }
 
   const handleRequestAction = (containerName: string, action: ContainerAction) => {
     if (locksRef.current[containerName]) {
-      toast.error(`Acción bloqueada: el contenedor "${containerName}" está protegido por candado`)
+      toast.error(`Action blocked: container "${containerName}" is locked`)
       return
     }
     setConfirmModal({
@@ -379,7 +469,7 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
     try {
       await onAction(containerName, action)
     } catch (err: any) {
-      toast.error(err?.message || `Error al ejecutar acción en ${containerName}`)
+      toast.error(err?.message || `Failed to run action on ${containerName}`)
     }
   }
 
@@ -396,6 +486,7 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                   <TableHead className="w-8 px-2" />
                   <TableHead>Name</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">Ports</TableHead>
                   <TableHead className="hidden sm:table-cell">CPU</TableHead>
                   <TableHead className="hidden sm:table-cell">Memory</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -406,8 +497,12 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                   <SortableRow
                     key={ctr.id}
                     ctr={ctr}
+                    note={notes?.get(ctr.name)}
                     actionState={actionState}
                     isLocked={Boolean(locks[ctr.name] || locks[ctr.id])}
+                    canAction={canAction}
+                    canSettings={canSettings}
+                    canLogs={canLogs}
                     onToggleLock={() => handleToggleLock(ctr.name)}
                     onMetricsAndBackups={() =>
                       router.push(`/node/${nodeId}/containers/${encodeURIComponent(ctr.name)}`)
@@ -434,7 +529,7 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
             <div className="flex items-center gap-3">
               <div
                 className={`p-2.5 rounded-full ${
-                  confirmModal.action === "stop"
+                  confirmModal.action === "stop" || confirmModal.action === "remove"
                     ? "bg-rose-500/15 text-rose-500"
                     : confirmModal.action === "restart"
                     ? "bg-amber-500/15 text-amber-500"
@@ -444,17 +539,19 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
                 {confirmModal.action === "stop" && <Square className="h-5 w-5" />}
                 {confirmModal.action === "restart" && <RotateCcw className="h-5 w-5" />}
                 {confirmModal.action === "start" && <Play className="h-5 w-5" />}
+                {confirmModal.action === "remove" && <Trash2 className="h-5 w-5" />}
               </div>
               <AlertDialogTitle>
-                {confirmModal.action === "start" && "Confirmar inicio"}
-                {confirmModal.action === "stop" && "Confirmar apagado"}
-                {confirmModal.action === "restart" && "Confirmar reinicio"}
+                {confirmModal.action === "start" && "Confirm Start"}
+                {confirmModal.action === "stop" && "Confirm Stop"}
+                {confirmModal.action === "restart" && "Confirm Restart"}
+                {confirmModal.action === "remove" && "Confirm Removal"}
               </AlertDialogTitle>
             </div>
             <AlertDialogDescription className="pt-2 text-sm text-foreground/80">
               {confirmModal.action === "start" && (
                 <>
-                  ¿Estás seguro de que deseas <strong>iniciar</strong> el contenedor{" "}
+                  Are you sure you want to <strong>start</strong> container{" "}
                   <code className="px-1.5 py-0.5 rounded bg-secondary font-mono text-foreground font-semibold">
                     {confirmModal.containerName}
                   </code>?
@@ -462,27 +559,44 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
               )}
               {confirmModal.action === "stop" && (
                 <>
-                  ¿Estás seguro de que deseas <strong>apagar / detener</strong> el contenedor{" "}
+                  Are you sure you want to <strong>stop</strong> container{" "}
                   <code className="px-1.5 py-0.5 rounded bg-secondary font-mono text-foreground font-semibold">
                     {confirmModal.containerName}
-                  </code>? El servicio dejará de responder peticiones.
+                  </code>? The service will stop responding to requests.
                 </>
               )}
               {confirmModal.action === "restart" && (
                 <>
-                  ¿Estás seguro de que deseas <strong>reiniciar</strong> el contenedor{" "}
+                  Are you sure you want to <strong>restart</strong> container{" "}
                   <code className="px-1.5 py-0.5 rounded bg-secondary font-mono text-foreground font-semibold">
                     {confirmModal.containerName}
-                  </code>? Experimentará una breve interrupción de servicio.
+                  </code>? It will experience a brief service interruption.
                 </>
               )}
+              {confirmModal.action === "remove" && (
+                <>
+                  Are you sure you want to <strong>permanently remove</strong> container{" "}
+                  <code className="px-1.5 py-0.5 rounded bg-secondary font-mono text-foreground font-semibold">
+                    {confirmModal.containerName}
+                  </code>? If running, it will be stopped and deleted. This action cannot be undone. If it belongs to an app
+                  installed from the marketplace, use <strong>Uninstall app</strong> instead: removing one container
+                  leaves the app&apos;s files and volumes on the node.
+                </>
+              )}
+              {(confirmModal.action === "stop" || confirmModal.action === "remove") &&
+                notes?.get(confirmModal.containerName) && (
+                  <span className="mt-3 flex gap-2 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-xs text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/10 dark:text-yellow-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {notes.get(confirmModal.containerName)?.warning}
+                  </span>
+                )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="mt-3">
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className={
-                confirmModal.action === "stop"
+                confirmModal.action === "stop" || confirmModal.action === "remove"
                   ? "bg-rose-600 text-white hover:bg-rose-700"
                   : confirmModal.action === "restart"
                   ? "bg-amber-600 text-white hover:bg-amber-700"
@@ -490,9 +604,10 @@ export function SortableContainersTable({ nodeId, containers, actionState, onLog
               }
               onClick={handleConfirmAction}
             >
-              {confirmModal.action === "start" && "Iniciar"}
-              {confirmModal.action === "stop" && "Apagar"}
-              {confirmModal.action === "restart" && "Reiniciar"}
+              {confirmModal.action === "start" && "Start"}
+              {confirmModal.action === "stop" && "Stop"}
+              {confirmModal.action === "restart" && "Restart"}
+              {confirmModal.action === "remove" && "Remove"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

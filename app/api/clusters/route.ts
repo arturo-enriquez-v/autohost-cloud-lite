@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
 import { createClusterBackend, getClustersBackend } from "@/lib/features/clusters/fetch/cluster.server";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 export async function GET() {
   const accessToken = await getAccessTokenFromCookie();
@@ -8,7 +9,7 @@ export async function GET() {
 
   const res = await getClustersBackend(accessToken);
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = await backendErrorText(res, "");
     return NextResponse.json({ error: text || "Failed to fetch clusters" }, { status: res.status });
   }
   const data = await res.json();
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
 
   const res = await createClusterBackend(body, accessToken);
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = await backendErrorText(res, "");
     return NextResponse.json({ error: text || "Failed to create cluster" }, { status: res.status });
   }
   const data = await res.json();

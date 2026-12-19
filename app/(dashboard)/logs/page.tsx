@@ -32,6 +32,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { PageHeader } from "@/components/layout/PageHeader"
 
 interface ExternalLog {
   id: string
@@ -69,6 +70,7 @@ export default function ExternalLogsPage() {
   const [logs, setLogs] = useState<ExternalLog[]>([])
   const [totalLogs, setTotalLogs] = useState(0)
   const [tokens, setTokens] = useState<ExternalLogToken[]>([])
+  const [ingestUrl, setIngestUrl] = useState<string>("")
   const [nodes, setNodes] = useState<NodeItem[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -119,6 +121,9 @@ export default function ExternalLogsPage() {
       if (res.ok) {
         const data = await res.json()
         setTokens(data.tokens || [])
+        if (data.ingest_url) {
+          setIngestUrl(data.ingest_url)
+        }
       }
     } catch (e) {
       console.error("Failed to fetch external log tokens:", e)
@@ -131,6 +136,12 @@ export default function ExternalLogsPage() {
       if (res.ok) {
         const data = await res.json()
         if (Array.isArray(data)) {
+          const masterNode = data.find(
+            (n: { is_local?: boolean; ip_vpn?: string }) => n.is_local && n.ip_vpn
+          ) || data.find((n: { ip_vpn?: string }) => Boolean(n.ip_vpn))
+          if (masterNode?.ip_vpn) {
+            setIngestUrl((prev) => prev || `http://${masterNode.ip_vpn}:8080/v1/external-logs/ingest`)
+          }
           setNodes(
             data
               .map((n: { id?: string; ID?: string; hostname?: string; name?: string; Hostname?: string }) => {
@@ -295,7 +306,15 @@ export default function ExternalLogsPage() {
   const activeTokenSample = tokens.find((t) => !t.revoked_at)
   const sampleTokenStr = rawTokenCreated || (activeTokenSample ? `${activeTokenSample.token_prefix}secret` : "ahl_sec_YOUR_SECRET_TOKEN")
 
-  const curlSnippet = `curl -X POST https://api.autohst.dev/v1/external-logs/ingest \\
+  const resolvedIngestUrl =
+    ingestUrl ||
+    (process.env.NEXT_PUBLIC_API_URL
+      ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/v1/external-logs/ingest`
+      : typeof window !== "undefined"
+        ? `${window.location.protocol}//${window.location.hostname}:8080/v1/external-logs/ingest`
+        : "http://localhost:8080/v1/external-logs/ingest")
+
+  const curlSnippet = `curl -X POST ${resolvedIngestUrl} \\
   -H "Authorization: Bearer ${sampleTokenStr}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -310,7 +329,7 @@ export default function ExternalLogsPage() {
     }
   }'`
 
-  const jsSnippet = `await fetch("https://api.autohst.dev/v1/external-logs/ingest", {
+  const jsSnippet = `await fetch("${resolvedIngestUrl}", {
   method: "POST",
   headers: {
     "Authorization": "Bearer ${sampleTokenStr}",
@@ -327,7 +346,7 @@ export default function ExternalLogsPage() {
 
   const pythonSnippet = `import requests
 
-url = "https://api.autohst.dev/v1/external-logs/ingest"
+url = "${resolvedIngestUrl}"
 headers = {
     "Authorization": "Bearer ${sampleTokenStr}",
     "Content-Type": "application/json"
@@ -345,43 +364,33 @@ print(response.json())`
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#70AEFF]/10 text-[#70AEFF] border border-[#70AEFF]/20">
-              <FileText className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">External Logs</h1>
-              <p className="text-sm text-muted-foreground">
-                Ingest & visualize logs sent from external APIs, microservices, or custom scripts
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="border-border hover:bg-[#70AEFF]/10 hover:text-[#70AEFF]"
-          >
-            <RefreshCw className={cn("h-4 w-4 mr-2", refreshing && "animate-spin")} />
-            Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setCreateTokenOpen(true)}
-            className="bg-[#70AEFF] text-black font-semibold hover:bg-[#70AEFF]/90 transition-all shadow-md shadow-[#70AEFF]/10"
-          >
-            <Key className="h-4 w-4 mr-2" />
-            New Ingestion Token
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={FileText}
+        title="External Logs"
+        description="Ingest and visualize logs sent from external APIs, microservices or custom scripts"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="border-border hover:bg-[#70AEFF]/10 hover:text-[#70AEFF]"
+            >
+              <RefreshCw className={cn("h-4 w-4 mr-2", refreshing && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setCreateTokenOpen(true)}
+              className="bg-[#70AEFF] text-black font-semibold hover:bg-[#70AEFF]/90 transition-all shadow-md shadow-[#70AEFF]/10"
+            >
+              <Key className="h-4 w-4 mr-2" />
+              New Ingestion Token
+            </Button>
+          </>
+        }
+      />
 
       {/* Tabs Bar */}
       <div className="flex items-center gap-2 border-b border-border">
@@ -726,7 +735,7 @@ print(response.json())`
                 How to Send External Logs
               </CardTitle>
               <CardDescription>
-                Send structured JSON payloads to <code className="text-[#70AEFF] font-mono">POST https://api.autohst.dev/v1/external-logs/ingest</code> using your API token.
+                Send structured JSON payloads to <code className="text-[#70AEFF] font-mono">POST {resolvedIngestUrl}</code> using your API token.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">

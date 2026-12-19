@@ -34,6 +34,10 @@ export async function deleteTelegramBotBackend(id: string, accessToken: string) 
   return backendFetch(API_ENDPOINTS.TELEGRAM_BOTS.DELETE(id), { method: "DELETE" }, accessToken);
 }
 
+export async function testSavedTelegramBotBackend(id: string, accessToken: string) {
+  return backendFetch(API_ENDPOINTS.TELEGRAM_BOTS.TEST_SAVED(id), { method: "POST" }, accessToken);
+}
+
 export async function testTelegramBotBackend(data: { bot_token: string; chat_id: string }, accessToken: string) {
   return backendFetch(
     API_ENDPOINTS.TELEGRAM_BOTS.TEST,

@@ -17,7 +17,14 @@ export interface Node {
   ram: number;
   disk: number;
   cpuTempCelsius?: number;
+  /** Uptime when the last stored metric was taken, and when; see currentUptimeSeconds. */
+  uptimeSeconds?: number;
+  metricCollectedAt?: string;
   isLocal?: boolean;
+  isVm?: boolean;
+  vmId?: string;
+  hostNodeId?: string;
+  hostHostname?: string;
   containers: Container[];
   ipLocal?: string;
   ipVpn?: string;
@@ -28,6 +35,10 @@ export interface Node {
   lastSeenAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  /** RBAC: effective preset of the current user on this node (viewer/operator/editor/custom/admin). */
+  rolePreset?: string;
+  /** RBAC: effective granular permissions of the current user on this node ("*" = all). */
+  permissions?: string[];
 }
 
 export interface NodeBackendResponse {
@@ -50,6 +61,8 @@ export interface NodeMetric {
   memory_usage_percent: number;
   disk_usage_percent: number;
   cpu_temp_celsius?: number;
+  /** Omitted when the agent has not reported it. */
+  uptime_seconds?: number;
   collected_at: string;
 }
 
@@ -72,20 +85,26 @@ export interface NodeWithMetricsBackendResponse {
   owner_id: string;
   project_id?: string;
   is_local?: boolean;
+  is_vm?: boolean;
+  vm_id?: string;
+  host_node_id?: string;
+  host_hostname?: string;
   last_seen_at: string;
   created_at: string;
   updated_at: string;
   last_metric?: NodeMetric;
+  role_preset?: string;
+  permissions?: string[];
 }
 
 // ─── Live metric (SSE feed) ───────────────────────────────────────────────────
 
 export interface LiveMetric {
   cpu_usage_percent: number;
-  ram_total_bytes: number;
-  ram_used_bytes: number;
-  ram_available_bytes: number;
-  ram_usage_percent: number;
+  memory_total_bytes: number;
+  memory_used_bytes: number;
+  memory_available_bytes: number;
+  memory_usage_percent: number;
   disk_total_bytes: number;
   disk_used_bytes: number;
   disk_available_bytes: number;
@@ -99,10 +118,11 @@ export interface LiveMetric {
 
 export type MetricRange = "1d" | "7d" | "30d";
 
-export const METRIC_RANGE_CONFIG: Record<MetricRange, { days: number; bucket: string; label: string }> = {
-  "1d": { days: 1, bucket: "minute", label: "Last 24h" },
-  "7d": { days: 7, bucket: "hour", label: "Last 7 days" },
-  "30d": { days: 30, bucket: "day", label: "Last 30 days" },
+/** `refreshMs`: how often the history is reloaded; a new point appears once per bucket at most. */
+export const METRIC_RANGE_CONFIG: Record<MetricRange, { days: number; bucket: string; label: string; refreshMs: number }> = {
+  "1d": { days: 1, bucket: "minute", label: "Last 24h", refreshMs: 30_000 },
+  "7d": { days: 7, bucket: "hour", label: "Last 7 days", refreshMs: 5 * 60_000 },
+  "30d": { days: 30, bucket: "day", label: "Last 30 days", refreshMs: 30 * 60_000 },
 };
 
 export interface ContainerMetricHistoryPoint {
@@ -116,19 +136,20 @@ export interface ContainerMetricHistoryPoint {
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
 export type JobStatus = "pending" | "running" | "completed" | "failed";
-export type JobCommandType = "default" | "custom";
+/** Command types of the API (`CommandType` in the spec); installs and swarm jobs are created by the API. */
+export type JobCommandType = "default" | "custom" | "install_app" | "swarm";
 
 export interface JobBackendResponse {
-  ID: string;
-  NodeID: string;
-  CommandName: string;
-  CommandType: JobCommandType;
-  Status: JobStatus;
-  Output: string;
-  Error: string;
-  CreatedAt: string;
-  StartedAt: string | null;
-  FinishedAt: string | null;
+  id: string;
+  node_id: string;
+  command_name: string;
+  command_type: JobCommandType;
+  status: JobStatus;
+  output: string;
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface Job {
@@ -159,23 +180,34 @@ export interface DockerContainer {
   /** Memory usage/limit — only present for running containers */
   mem?: string;
   /** Memory usage percentage — only present for running containers */
-  memPerc?: string;
+  mem_perc?: string;
+  /** Ports published on the host; absent when there are none */
+  ports?: ContainerPort[];
 }
 
-export type ContainerAction = "start" | "stop" | "restart" | "stats";
+export interface ContainerPort {
+  /** Port on the host */
+  public: number;
+  /** Port inside the container */
+  private: number;
+  /** "tcp" | "udp" | "sctp" */
+  protocol: string;
+}
+
+export type ContainerAction = "start" | "stop" | "restart" | "remove" | "stats";
 
 // ─── Node commands ────────────────────────────────────────────────────────────
 
-export type CommandType = "default" | "custom";
+export type CommandType = JobCommandType;
 
 export interface NodeCommandBackendResponse {
-  ID: string;
-  NodeID: string;
-  Name: string;
-  Description: string;
-  Type: CommandType;
-  ScriptPath: string;
-  CreatedAt: string;
+  id: string;
+  node_id: string;
+  name: string;
+  description: string;
+  type: CommandType;
+  script_path: string;
+  created_at: string;
 }
 
 export interface NodeCommand {
@@ -194,12 +226,20 @@ export interface NodeAlertConfig {
   id?: string;
   nodeId: string;
   telegramBotId?: string | null;
+  /**
+   * Only sent when saving a new token. The API never returns it (older APIs did): the form shows
+   * telegramBotTokenHint instead and an empty token keeps the saved one.
+   */
   telegramBotToken: string;
+  /** The end of the saved token ("…AbCd"), for users who may change the config. */
+  telegramBotTokenHint?: string;
   telegramChatId: string;
   cpuThreshold: number | null;
   ramThreshold: number | null;
   diskThreshold: number | null;
   alertOnOffline: boolean;
+  /** Failed scheduled backups go to Telegram and email (the alert event is recorded either way). */
+  alertOnBackupFailure: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -208,12 +248,13 @@ export interface NodeAlertConfigBackendResponse {
   id?: string;
   node_id: string;
   telegram_bot_id?: string | null;
-  telegram_bot_token: string;
+  telegram_bot_token_hint?: string;
   telegram_chat_id: string;
   cpu_threshold: number | null;
   ram_threshold: number | null;
   disk_threshold: number | null;
   alert_on_offline: boolean;
+  alert_on_backup_failure: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -278,6 +319,11 @@ export interface ServiceMonitorBackendResponse {
   enabled: boolean;
   status: MonitorStatus;
   consecutive_failures: number;
+  /** Enabled but without recent results (node offline); `status` is out of date. Missing on older APIs. */
+  stale?: boolean;
+  /** Latest check result; missing on older APIs. */
+  last_message?: string;
+  last_latency_ms?: number;
   last_checked_at: string | null;
   created_at: string;
   updated_at: string;
@@ -299,6 +345,9 @@ export interface ServiceHealthEventBackendResponse {
 export interface UptimePointBackendResponse {
   bucket: string;
   status: UptimeBucket;
+  /** Checks that passed / failed in the bucket; missing on older APIs. */
+  up?: number;
+  down?: number;
 }
 
 export interface ServiceMonitor {
@@ -317,6 +366,11 @@ export interface ServiceMonitor {
   enabled: boolean;
   status: MonitorStatus;
   consecutiveFailures: number;
+  /** Enabled but without recent results (node offline); `status` is out of date. */
+  stale: boolean;
+  /** Detail of the latest check ("HTTP 200", "container state: exited"); "" if unknown. */
+  lastMessage: string;
+  lastLatencyMs: number;
   lastCheckedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -337,11 +391,120 @@ export interface ServiceHealthEvent {
 export interface UptimePoint {
   bucket: string;
   status: UptimeBucket;
+  /** Checks that passed / failed in the bucket, or null when the API does not report them. */
+  up: number | null;
+  down: number | null;
+}
+
+export interface MonitorStatsBucketBackendResponse {
+  bucket: string;
+  passed: number;
+  failed: number;
+  avg_latency_ms: number | null;
+  p95_latency_ms: number | null;
+}
+
+export interface MonitorStatsBackendResponse {
+  range: MetricRange;
+  from: string;
+  bucket_seconds: number;
+  summary: {
+    checks: number;
+    passed: number;
+    failed: number;
+    uptime_percent: number | null;
+    avg_latency_ms: number | null;
+    p95_latency_ms: number | null;
+    incidents: number;
+  };
+  buckets: MonitorStatsBucketBackendResponse[];
+}
+
+export interface MonitorIncidentBackendResponse {
+  started_at: string;
+  last_failed_at: string;
+  resolved_at: string | null;
+  failed_checks: number;
+  message: string;
+}
+
+/** A monitor's checks over a range. Latencies count passed checks only; null when none passed. */
+export interface MonitorStats {
+  range: MetricRange;
+  from: string;
+  bucketSeconds: number;
+  summary: {
+    checks: number;
+    passed: number;
+    failed: number;
+    uptimePercent: number | null;
+    avgLatencyMs: number | null;
+    p95LatencyMs: number | null;
+    incidents: number;
+  };
+  buckets: {
+    bucket: string;
+    passed: number;
+    failed: number;
+    avgLatencyMs: number | null;
+    p95LatencyMs: number | null;
+  }[];
+}
+
+export type AutoHealAction = "restart" | "recreate" | "gave_up" | "recovered";
+
+export interface AutoHealEventBackendResponse {
+  id: string;
+  monitor_id: string;
+  node_id: string;
+  action: AutoHealAction;
+  attempt: number;
+  max_attempts: number;
+  error: string;
+  check_message: string;
+  downtime_seconds: number | null;
+  created_at: string;
+}
+
+/** Something auto-heal did (restart, recreate, gave up) or its outcome (recovered). */
+export interface AutoHealEvent {
+  id: string;
+  action: AutoHealAction;
+  /** restart/recreate: which attempt, out of maxAttempts. */
+  attempt: number;
+  maxAttempts: number;
+  /** restart/recreate: why the command failed; "" when it worked. */
+  error: string;
+  checkMessage: string;
+  /** recovered: from the first failed check to recovery. */
+  downtimeSeconds: number | null;
+  createdAt: string;
+}
+
+/** A time the monitor was down: failed checks in a row reaching its threshold. */
+export interface MonitorIncident {
+  startedAt: string;
+  lastFailedAt: string;
+  /** First passed check after it; null while ongoing. */
+  resolvedAt: string | null;
+  failedChecks: number;
+  message: string;
 }
 
 export type UpsertServiceMonitorPayload = Omit<
   ServiceMonitor,
-  "id" | "userId" | "status" | "consecutiveFailures" | "lastCheckedAt" | "createdAt" | "updatedAt"
+  | "id"
+  | "userId"
+  | "status"
+  | "consecutiveFailures"
+  | "stale"
+  | "lastMessage"
+  | "lastLatencyMs"
+  | "lastCheckedAt"
+  | "createdAt"
+  | "updatedAt"
+  // Only the agent writes the auto-heal state; the API ignores it in requests.
+  | "autoHealState"
 >;
 
 // ─── Log entries (SSE feed) ───────────────────────────────────────────────────
@@ -375,7 +538,7 @@ export interface HypervisorResponse {
 
 // ─── Virtual Machines ────────────────────────────────────────────────────────
 
-export type VMStatus = "provisioning" | "running" | "stopped" | "error" | 'creating';
+export type VMStatus = "creating" | "provisioning" | "running" | "starting" | "stopping" | "stopped" | "error";
 
 export interface VirtualMachine {
   id: string;

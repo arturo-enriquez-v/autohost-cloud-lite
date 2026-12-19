@@ -8,12 +8,12 @@ export async function getNodeCommandsBackend(nodeId: string, accessToken: string
 
 export function mapNodeCommandFromBackend(cmd: NodeCommandBackendResponse): NodeCommand {
   return {
-    id: cmd.ID,
-    nodeId: cmd.NodeID,
-    name: cmd.Name,
-    description: cmd.Description,
-    type: cmd.Type,
-    scriptPath: cmd.ScriptPath,
-    createdAt: cmd.CreatedAt,
+    id: cmd.id,
+    nodeId: cmd.node_id,
+    name: cmd.name,
+    description: cmd.description,
+    type: cmd.type,
+    scriptPath: cmd.script_path,
+    createdAt: cmd.created_at,
   };
 }

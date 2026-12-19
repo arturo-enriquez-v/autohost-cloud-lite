@@ -1,5 +1,14 @@
 import { API_MONITOR_ENDPOINTS } from "./constants";
 import type {
+  AutoHealEvent,
+  AutoHealEventBackendResponse,
+  MonitorIncident,
+  MonitorIncidentBackendResponse,
+  MonitorStats,
+  MonitorStatsBackendResponse,
+  MetricRange,
+} from "@/lib/features/nodes/types";
+import type {
   ServiceMonitor,
   ServiceMonitorBackendResponse,
   ServiceHealthEventBackendResponse,
@@ -9,6 +18,20 @@ import type {
   UpsertServiceMonitorPayload,
 } from "@/lib/types";
 import { backendFetch } from "@/lib/api";
+
+// ─── Errors ───────────────────────────────────────────────────────────────────
+
+/** Reads an API error, which may be JSON (`{"error": ...}`) or plain text, as `{ error }`. */
+export async function readBackendError(res: Response, fallback: string): Promise<{ error: string }> {
+  const text = await res.text().catch(() => "");
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed?.error === "string" && parsed.error) return { error: parsed.error };
+  } catch {
+    // Plain-text error.
+  }
+  return { error: text.trim() || fallback };
+}
 
 // ─── Mappers ──────────────────────────────────────────────────────────────────
 
@@ -29,6 +52,9 @@ export function mapMonitorFromBackend(r: ServiceMonitorBackendResponse): Service
     enabled: r.enabled ?? true,
     status: r.status ?? "unknown",
     consecutiveFailures: r.consecutive_failures ?? 0,
+    stale: r.stale ?? false,
+    lastMessage: r.last_message ?? "",
+    lastLatencyMs: r.last_latency_ms ?? 0,
     lastCheckedAt: r.last_checked_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -49,8 +75,55 @@ export function mapEventFromBackend(r: ServiceHealthEventBackendResponse): Servi
   };
 }
 
+export function mapStatsFromBackend(r: MonitorStatsBackendResponse): MonitorStats {
+  return {
+    range: r.range,
+    from: r.from,
+    bucketSeconds: r.bucket_seconds,
+    summary: {
+      checks: r.summary.checks,
+      passed: r.summary.passed,
+      failed: r.summary.failed,
+      uptimePercent: r.summary.uptime_percent,
+      avgLatencyMs: r.summary.avg_latency_ms,
+      p95LatencyMs: r.summary.p95_latency_ms,
+      incidents: r.summary.incidents,
+    },
+    buckets: (r.buckets ?? []).map((b) => ({
+      bucket: b.bucket,
+      passed: b.passed,
+      failed: b.failed,
+      avgLatencyMs: b.avg_latency_ms,
+      p95LatencyMs: b.p95_latency_ms,
+    })),
+  };
+}
+
+export function mapIncidentFromBackend(r: MonitorIncidentBackendResponse): MonitorIncident {
+  return {
+    startedAt: r.started_at,
+    lastFailedAt: r.last_failed_at,
+    resolvedAt: r.resolved_at,
+    failedChecks: r.failed_checks,
+    message: r.message,
+  };
+}
+
+export function mapAutoHealEventFromBackend(r: AutoHealEventBackendResponse): AutoHealEvent {
+  return {
+    id: r.id,
+    action: r.action,
+    attempt: r.attempt,
+    maxAttempts: r.max_attempts,
+    error: r.error ?? "",
+    checkMessage: r.check_message ?? "",
+    downtimeSeconds: r.downtime_seconds,
+    createdAt: r.created_at,
+  };
+}
+
 export function mapUptimeFromBackend(r: UptimePointBackendResponse): UptimePoint {
-  return { bucket: r.bucket, status: r.status };
+  return { bucket: r.bucket, status: r.status, up: r.up ?? null, down: r.down ?? null };
 }
 
 // ─── API calls ────────────────────────────────────────────────────────────────
@@ -102,6 +175,46 @@ export async function deleteServiceMonitorBackend(id: string, accessToken: strin
   );
 }
 
+export async function getEventHistoryBackend(monitorId: string, limit: number, accessToken: string) {
+  return backendFetch(
+    `${API_MONITOR_ENDPOINTS.SERVICE_MONITORS.HISTORY(monitorId)}?limit=${limit}`,
+    { method: "GET" },
+    accessToken
+  );
+}
+
+export async function getMonitorStatsBackend(monitorId: string, range: MetricRange, accessToken: string) {
+  return backendFetch(
+    `${API_MONITOR_ENDPOINTS.SERVICE_MONITORS.STATS(monitorId)}?range=${range}`,
+    { method: "GET" },
+    accessToken
+  );
+}
+
+export async function getMonitorIncidentsBackend(monitorId: string, range: MetricRange, accessToken: string) {
+  return backendFetch(
+    `${API_MONITOR_ENDPOINTS.SERVICE_MONITORS.INCIDENTS(monitorId)}?range=${range}`,
+    { method: "GET" },
+    accessToken
+  );
+}
+
+export async function getAutoHealEventsBackend(monitorId: string, range: MetricRange, accessToken: string) {
+  return backendFetch(
+    `${API_MONITOR_ENDPOINTS.SERVICE_MONITORS.AUTOHEAL_EVENTS(monitorId)}?range=${range}`,
+    { method: "GET" },
+    accessToken
+  );
+}
+
+export async function checkServiceMonitorNowBackend(monitorId: string, accessToken: string) {
+  return backendFetch(
+    API_MONITOR_ENDPOINTS.SERVICE_MONITORS.CHECK(monitorId),
+    { method: "POST" },
+    accessToken
+  );
+}
+
 export async function getUptimeHistory24hBackend(monitorId: string, accessToken: string) {
   return backendFetch(
     API_MONITOR_ENDPOINTS.SERVICE_MONITORS.UPTIME(monitorId),
@@ -126,6 +239,5 @@ function toBackendPayload(p: UpsertServiceMonitorPayload) {
     notify_telegram: p.notifyTelegram,
     enabled: p.enabled,
     auto_heal_config: p.autoHealConfig,
-    auto_heal_state: p.autoHealState,
   };
 }

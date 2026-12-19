@@ -3,12 +3,14 @@
 import { Badge } from "@/components/ui/badge";
 import { AlertIcon } from "./AlertIcon";
 import type { AlertEvent, AlertEventType } from "@/lib/features/alerts/interfaces/alert";
+import { telegramHtmlToText } from "@/lib/utils/telegram-text";
 
 const ALERT_LABELS: Record<AlertEventType, string> = {
   offline: "Offline",
   cpu: "High CPU",
   ram: "High RAM",
   disk: "Low Disk",
+  backup: "Backup Failed",
 };
 
 const ALERT_VARIANTS: Record<AlertEventType, "destructive" | "default" | "secondary"> = {
@@ -16,6 +18,7 @@ const ALERT_VARIANTS: Record<AlertEventType, "destructive" | "default" | "second
   cpu: "default",
   ram: "default",
   disk: "default",
+  backup: "destructive",
 };
 
 function formatRelative(iso: string): string {
@@ -27,10 +30,6 @@ function formatRelative(iso: string): string {
   if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""} ago`;
   const days = Math.floor(hours / 24);
   return `${days} day${days !== 1 ? "s" : ""} ago`;
-}
-
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, "");
 }
 
 export function AlertItem({ event }: { event: AlertEvent }) {
@@ -47,7 +46,7 @@ export function AlertItem({ event }: { event: AlertEvent }) {
           <div className="flex items-center gap-2">
             <Badge
               variant={ALERT_VARIANTS[event.alert_type] ?? "secondary"}
-              className={event.alert_type !== "offline" ? "bg-warning text-black" : undefined}
+              className={ALERT_VARIANTS[event.alert_type] === "destructive" ? undefined : "bg-warning text-black"}
             >
               {ALERT_LABELS[event.alert_type] ?? event.alert_type}
             </Badge>
@@ -56,7 +55,7 @@ export function AlertItem({ event }: { event: AlertEvent }) {
             </span>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">{stripHtml(event.message)}</p>
+        <p className="text-sm text-muted-foreground">{telegramHtmlToText(event.message)}</p>
       </div>
     </div>
   );

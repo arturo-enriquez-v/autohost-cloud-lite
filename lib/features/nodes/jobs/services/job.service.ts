@@ -14,12 +14,14 @@ export const JobService = {
     return res.json();
   },
 
+  /** `params` is only accepted for app.* commands, e.g. `{ app_name: "joplin" }`. */
   async dispatchJob(
     nodeId: string,
     commandName: string,
-    commandType: JobCommandType = "custom"
+    commandType: JobCommandType = "custom",
+    params?: Record<string, unknown>
   ): Promise<Job> {
-    const res = await fetchDispatchJob(nodeId, commandName, commandType);
+    const res = await fetchDispatchJob(nodeId, commandName, commandType, params);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error((data as { error?: string }).error ?? "Failed to dispatch job");

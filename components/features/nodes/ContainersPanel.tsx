@@ -1,12 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Arturo (AutoHost)
+
 "use client"
 
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff } from "lucide-react"
+import { Box, RefreshCw, Activity, AlertTriangle, Terminal, Wifi, WifiOff, ArrowRightLeft, Trash2, Database } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { SortableContainersTable } from "@/components/features/nodes/SortableContainersTable"
+import { SortableContainersTable, type ContainerNote } from "@/components/features/nodes/SortableContainersTable"
+import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
+import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
+import { isPostgresImage, replicationContainers } from "@/lib/features/db-replication/interfaces/group"
+import { useReplicationGroups } from "@/lib/features/db-replication/hooks/useReplicationGroups"
+import { useExperimental } from "@/lib/context/features-context"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
+import { useNodesContext } from "@/lib/context/nodes-context"
+import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
+import { PERMS } from "@/lib/features/users/permissions"
+import { MarketplaceService } from "@/lib/features/marketplace/services/marketplace.service"
+import type { MarketplaceApp } from "@/lib/types"
 
 interface ContainersPanelProps {
   nodeId: string
@@ -23,6 +37,71 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
     reconnect,
     runAction,
   } = useContainersLive(nodeId)
+
+  // Apps installed here from the marketplace can be uninstalled, or moved or cloned to another node the
+  // user can deploy on.
+  const { allNodes } = useNodesContext()
+  const { canNode } = usePermissions()
+  const canManageApps = canNode(nodeId, PERMS.CONTAINERS_DEPLOY)
+  const canMigrate =
+    canManageApps && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.CONTAINERS_DEPLOY))
+  const node = allNodes.find((n) => n.id === nodeId)
+  const [apps, setApps] = useState<MarketplaceApp[]>([])
+  const [appDialog, setAppDialog] = useState<"migrate" | "uninstall" | null>(null)
+
+  // Running PostgreSQL containers can be replicated to another node. Copying a database is reading it, so the
+  // API asks for terminal access on both nodes.
+  const postgresContainers = containers
+    .filter((c) => c.state === "running" && isPostgresImage(c.image))
+    .map((c) => c.name)
+  // Containers that replication depends on are marked, and stopping or removing them warns what it breaks.
+  const clusters = useExperimental("clusters")
+  const { groups: replicationGroups } = useReplicationGroups(nodeId, clusters.enabled)
+  const nodeLabel = (id: string) => {
+    const n = allNodes.find((x) => x.id === id)
+    return n?.hostname || n?.name || id.slice(0, 8)
+  }
+  const notes = new Map<string, ContainerNote>()
+  for (const [name, { role, group: g }] of replicationContainers(replicationGroups, nodeId)) {
+    const replicaAt = `${g.replica_container} on ${nodeLabel(g.replica_node_id)}`
+    if (role === "proxy") {
+      notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
+        label: `Access point of ${g.switched ? g.replica_container : g.primary_container}'s cluster (no data)`,
+        warning: `Apps on this node may reach their database through this proxy, which forwards to the cluster's primary. AutoHost puts it back within a few minutes; to remove it, do it from its database cluster in Clusters.`,
+      })
+    } else if (role === "relay") {
+      notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
+        label: `Gateway for ${g.primary_container}'s replica (no data)`,
+        warning: `This container carries the replication of ${g.primary_container} to ${replicaAt}. Without it the replica stops receiving changes until AutoHost brings it back, within a few minutes. To stop replicating, delete its database cluster in Clusters.`,
+      })
+    } else if (role === "replica") {
+      notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
+        label: `Replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}`,
+        warning: `This is the replica of ${g.primary_container} on ${nodeLabel(g.primary_node_id)}: without it the replication is broken, and the primary keeps the changes it did not receive, up to the group's limit. To stop replicating, delete its database cluster in Clusters.`,
+      })
+    } else {
+      notes.set(name, {
+        href: `/clusters/databases/${g.id}`,
+        label: `Replicated to ${nodeLabel(g.replica_node_id)}`,
+        warning: `This database is replicated to ${replicaAt}, which stops receiving changes while it is down.${g.mode === "sync" ? " The group is synchronous: AutoHost switches it to asynchronous if the replica stops answering." : ""} If you are moving away from it, promote the replica first in its database cluster.`,
+      })
+    }
+  }
+
+  const canReplicate =
+    clusters.enabled &&
+    canNode(nodeId, PERMS.TERMINAL_EXEC) && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.TERMINAL_EXEC))
+  const loadApps = useCallback(() => {
+    MarketplaceService.getAppsByNode(nodeId)
+      .then((list: MarketplaceApp[]) => setApps(list.filter((a) => a.status !== "installing")))
+      .catch(() => setApps([]))
+  }, [nodeId])
+  useEffect(() => {
+    if (canManageApps) loadApps()
+  }, [canManageApps, loadApps])
 
   return (
     <Card className="overflow-hidden">
@@ -54,16 +133,59 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
               : streamError ?? "Connecting…"}
           </CardDescription>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={reconnect}
-          disabled={connected || actionState !== null}
-          className="shrink-0 gap-2"
-        >
-          <RefreshCw className="h-4 w-4" />
-          <span className="hidden sm:inline">Reconnect</span>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {canReplicate && postgresContainers.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                // Straight to the database when there is only one to pick.
+                const query = new URLSearchParams({ node: nodeId })
+                if (postgresContainers.length === 1) query.set("container", postgresContainers[0])
+                router.push(`/clusters/databases/new?${query}`)
+              }}
+              className="gap-2"
+              title="Keep a live copy of a PostgreSQL container on another node"
+            >
+              <Database className="h-4 w-4" />
+              <span className="hidden sm:inline">Replicate database</span>
+            </Button>
+          )}
+          {canMigrate && apps.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAppDialog("migrate")}
+              className="gap-2"
+              title="Move or clone an app to another node"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Move app</span>
+            </Button>
+          )}
+          {canManageApps && apps.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAppDialog("uninstall")}
+              className="gap-2"
+              title="Uninstall an app installed from the marketplace"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Uninstall app</span>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={reconnect}
+            disabled={connected || actionState !== null}
+            className="gap-2"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span className="hidden sm:inline">Reconnect</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
@@ -102,12 +224,33 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
           <SortableContainersTable
             nodeId={nodeId}
             containers={containers}
+            notes={notes}
             actionState={actionState}
             onLog={(name) => router.push(`/node/${nodeId}/logs?container=${encodeURIComponent(name)}`)}
             onAction={runAction}
           />
         )}
       </CardContent>
+
+      {appDialog === "migrate" && (
+        <MigrateAppModal
+          sourceNodeId={nodeId}
+          apps={apps}
+          nodes={allNodes}
+          canDeployOn={(id) => canNode(id, PERMS.CONTAINERS_DEPLOY)}
+          onClose={() => setAppDialog(null)}
+          onChanged={loadApps}
+        />
+      )}
+      {appDialog === "uninstall" && (
+        <UninstallAppModal
+          nodeId={nodeId}
+          nodeName={node?.hostname || node?.name || nodeId.slice(0, 8)}
+          apps={apps}
+          onClose={() => setAppDialog(null)}
+          onUninstalled={loadApps}
+        />
+      )}
     </Card>
   )
 }

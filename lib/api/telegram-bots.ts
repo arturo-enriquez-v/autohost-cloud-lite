@@ -42,6 +42,15 @@ export async function deleteTelegramBot(id: string): Promise<void> {
   }
 }
 
+/** Sends a test message with a saved bot, on the server: its token never reaches the browser. */
+export async function testSavedTelegramBot(id: string): Promise<void> {
+  const res = await fetch(`/api/telegram-bots/${id}/test`, { method: "POST" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to send test message");
+  }
+}
+
 export async function testTelegramBot(data: { bot_token: string; chat_id: string }): Promise<void> {
   const res = await fetch("/api/telegram-bots/test", {
     method: "POST",

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, AlertCircle, ServerCrash } from "lucide-react";
+import { AlertTriangle, AlertCircle, ArchiveX, ServerCrash } from "lucide-react";
 import type { AlertEventType } from "@/lib/features/alerts/interfaces/alert";
 
 export function AlertIcon({ type }: { type: AlertEventType }) {
@@ -8,6 +8,13 @@ export function AlertIcon({ type }: { type: AlertEventType }) {
     return (
       <div className="rounded-full bg-destructive/10 p-2">
         <ServerCrash className="h-5 w-5 text-destructive" />
+      </div>
+    );
+  }
+  if (type === "backup") {
+    return (
+      <div className="rounded-full bg-destructive/10 p-2">
+        <ArchiveX className="h-5 w-5 text-destructive" />
       </div>
     );
   }

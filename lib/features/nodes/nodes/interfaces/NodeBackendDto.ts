@@ -34,5 +34,7 @@ export interface NodeMetricBackendDto {
   cpu_usage_percent: number;
   memory_usage_percent: number;
   disk_usage_percent: number;
+  /** Omitted when the agent has not reported it. */
+  uptime_seconds?: number;
   collected_at: string;
 }

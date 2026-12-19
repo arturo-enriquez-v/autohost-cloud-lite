@@ -28,7 +28,21 @@ export async function upsertNodeAlertConfigBackend(
         ram_threshold: data.ramThreshold,
         disk_threshold: data.diskThreshold,
         alert_on_offline: data.alertOnOffline,
+        alert_on_backup_failure: data.alertOnBackupFailure,
       }),
+    },
+    accessToken
+  );
+}
+
+/** Sends a test message with the node's saved Telegram settings (optionally to another chat). */
+export async function testNodeAlertConfigBackend(nodeId: string, chatId: string | undefined, accessToken: string) {
+  return backendFetch(
+    API_ALERT_ENDPOINTS.NODE_ALERTS.TEST(nodeId),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(chatId ? { telegram_chat_id: chatId } : {}),
     },
     accessToken
   );
@@ -39,12 +53,14 @@ export function mapNodeAlertFromBackend(r: NodeAlertConfigBackendResponse): Node
     id: r.id,
     nodeId: r.node_id,
     telegramBotId: r.telegram_bot_id ?? null,
-    telegramBotToken: r.telegram_bot_token ?? "",
+    telegramBotToken: "", // form field for a new token: the API never returns the saved one
+    telegramBotTokenHint: r.telegram_bot_token_hint ?? "",
     telegramChatId: r.telegram_chat_id ?? "",
     cpuThreshold: r.cpu_threshold ?? null,
     ramThreshold: r.ram_threshold ?? null,
     diskThreshold: r.disk_threshold ?? null,
     alertOnOffline: r.alert_on_offline ?? false,
+    alertOnBackupFailure: r.alert_on_backup_failure,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };

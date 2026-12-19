@@ -26,9 +26,9 @@ export async function getNodeBackend(id: string, accessToken: string) {
 }
 
 export async function updateNodeBackend(id: string, hostname: string, accessToken: string) {
-  return backendFetch(API_NODES_ENDPOINTS.NODES.UPDATE, {
+  return backendFetch(API_NODES_ENDPOINTS.NODES.UPDATE(id), {
     method: "PUT",
-    body: JSON.stringify({ id, hostname }),
+    body: JSON.stringify({ hostname }),
   }, accessToken);
 }
 
@@ -77,25 +77,41 @@ export async function getContainerMetricsHistoryBackend(
 /**
  * Mapea un nodo del backend al formato de la UI
  */
-export function mapNodeFromBackend(node: NodeBackendResponse) {
+export function mapNodeFromBackend(node: any) {
+  const id = node?.id || node?.ID || "";
+  const hostname = node?.hostname || node?.Hostname || node?.name || "Node";
+  const lastSeen = node?.last_seen_at || node?.LastSeenAt;
+  const isLocal = Boolean(node?.is_local ?? node?.IsLocal);
+  const ipLocal = node?.ip_local || node?.IPLocal;
+  const ipVpn = node?.ip_vpn || node?.ipVpn || node?.IPVPN;
+  const os = node?.os || node?.OS;
+  const arch = node?.arch || node?.Arch;
+  const versionAgent = node?.version_agent || node?.VersionAgent;
+
   return {
-    id: node.ID,
-    name: node.Hostname,
-    hostname: node.Hostname,
-    status: calculateNodeStatus(node.LastSeenAt),
+    id,
+    name: hostname,
+    hostname,
+    status: calculateNodeStatus(lastSeen),
     cpu: 0,
     ram: 0,
     disk: 0,
-    isLocal: Boolean(node.IsLocal),
+    isLocal,
+    isVm: Boolean(node?.is_vm ?? node?.IsVM),
+    vmId: node?.vm_id || node?.VMID || undefined,
+    hostNodeId: node?.host_node_id || node?.HostNodeID || undefined,
+    hostHostname: node?.host_hostname || node?.HostHostname || undefined,
     containers: [],
-    ipLocal: node.IPLocal,
-    ipVpn: node.IPVPN,
-    os: node.OS,
-    arch: node.Arch,
-    versionAgent: node.VersionAgent,
-    lastSeenAt: node.LastSeenAt,
-    createdAt: node.CreatedAt,
-    updatedAt: node.UpdatedAt,
+    ipLocal,
+    ipVpn,
+    os,
+    arch,
+    versionAgent,
+    lastSeenAt: lastSeen,
+    createdAt: node?.created_at || node?.CreatedAt,
+    updatedAt: node?.updated_at || node?.UpdatedAt,
+    rolePreset: node?.role_preset || node?.RolePreset || undefined,
+    permissions: node?.permissions || node?.Permissions || undefined,
   };
 }
 
@@ -112,7 +128,13 @@ export function mapNodeWithMetricsFromBackend(node: import("@/lib/types").NodeWi
     ram: node.last_metric?.memory_usage_percent || 0,
     disk: node.last_metric?.disk_usage_percent || 0,
     cpuTempCelsius: node.last_metric?.cpu_temp_celsius || undefined,
+    uptimeSeconds: node.last_metric?.uptime_seconds ?? undefined,
+    metricCollectedAt: node.last_metric?.collected_at,
     isLocal: Boolean(node.is_local),
+    isVm: Boolean(node.is_vm),
+    vmId: node.vm_id || undefined,
+    hostNodeId: node.host_node_id || undefined,
+    hostHostname: node.host_hostname || undefined,
     containers: [],
     ipLocal: node.ip_local,
     ipVpn: node.ip_vpn,
@@ -123,5 +145,7 @@ export function mapNodeWithMetricsFromBackend(node: import("@/lib/types").NodeWi
     lastSeenAt: node.last_seen_at,
     createdAt: node.created_at,
     updatedAt: node.updated_at,
+    rolePreset: node.role_preset || undefined,
+    permissions: node.permissions || undefined,
   };
 }

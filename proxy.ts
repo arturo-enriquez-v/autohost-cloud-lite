@@ -33,6 +33,10 @@ export function proxy(req: NextRequest) {
   }
   const access  = req.cookies.get("access_token")?.value
   const refresh = req.cookies.get("refresh_token")?.value
+  const isSharePortal = req.nextUrl.pathname.startsWith("/share/")
+  if (isSharePortal) {
+    return NextResponse.next()
+  }
   const isPublic = req.nextUrl.pathname.startsWith("/login")
                 || req.nextUrl.pathname.startsWith("/register")
 
@@ -40,12 +44,13 @@ export function proxy(req: NextRequest) {
     if (refresh) {
       // access_token expirado pero hay refresh_token — renovar silenciosamente
       const url = new URL("/api/auth/silent-refresh", origin)
-      url.searchParams.set("next", req.nextUrl.pathname)
+      url.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search)
       return NextResponse.redirect(url)
     }
     // Sin ningún token — al login
     const url = new URL("/login", origin)
-    url.searchParams.set("next", req.nextUrl.pathname)
+    // Keep the query: pages such as /oauth/consent carry their request in it.
+    url.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search)
     return NextResponse.redirect(url)
   }
 
@@ -57,6 +62,8 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Excluir _next, api y assets — el middleware no intercepta API routes
-  matcher: ["/((?!_next|api|favicon.ico|assets).*)"],
+  // Excluir _next, api y archivos estáticos (imágenes, fuentes, scripts, etc.)
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff2?|ttf|otf)$).*)",
+  ],
 }

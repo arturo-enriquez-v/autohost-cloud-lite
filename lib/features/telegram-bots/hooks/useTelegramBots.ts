@@ -8,6 +8,7 @@ import {
   updateTelegramBot,
   deleteTelegramBot,
   testTelegramBot,
+  testSavedTelegramBot,
 } from "@/lib/api/telegram-bots"
 
 export function useTelegramBots() {
@@ -76,6 +77,17 @@ export function useTelegramBots() {
     }
   }
 
+  /** Tests a saved bot on the server, so its token never reaches the browser. */
+  const sendSavedTest = async (bot: TelegramBot) => {
+    try {
+      await testSavedTelegramBot(bot.id)
+      return { success: true }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Test notification failed"
+      return { success: false, error: msg }
+    }
+  }
+
   return {
     bots,
     isLoading,
@@ -85,5 +97,6 @@ export function useTelegramBots() {
     editBot,
     removeBot,
     sendTest,
+    sendSavedTest,
   }
 }

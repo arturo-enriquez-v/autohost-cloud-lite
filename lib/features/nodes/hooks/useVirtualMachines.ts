@@ -1,21 +1,33 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import type { VirtualMachine, CreateVMRequest, HypervisorResponse } from "../types";
+import { useState, useEffect, useCallback } from "react";
+import type { VirtualMachine, CreateVMRequest, HypervisorResponse, VMStatus } from "../types";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { useAppEvents, useEventsConnected } from "@/lib/context/events-context";
 import { fetchHypervisorInfo, fetchNodeVMs, createVM, actionVM, deleteVM } from "../api";
+
+/** VM states that end on their own (the host or the guest reports back), so the list is worth reloading. */
+const TRANSITIONAL: ReadonlySet<VMStatus> = new Set(["creating", "provisioning", "starting", "stopping"]);
+const VM_POLL_MS = 8000;
+/**
+ * With the event stream connected, a VM's create/start/stop result arrives as a job event on its host and
+ * its enrollment as the guest node connecting; the slow poll only catches what has no event (e.g. a
+ * provisioning timeout).
+ */
+const VM_POLL_WITH_EVENTS_MS = 60_000;
 
 export function useVirtualMachines(nodeId: string) {
   const [hypervisor, setHypervisor] = useState<HypervisorResponse | null>(null);
   const [vms, setVms] = useState<VirtualMachine[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  const fetchAll = useCallback(async (isInitial = false) => {
+  /** Reloads the VMs, and the hypervisor info too when `withHypervisor` (it rarely changes). */
+  const fetchAll = useCallback(async (isInitial = false, withHypervisor = isInitial) => {
     if (isInitial) setIsLoading(true);
     try {
       const [hypData, vmData] = await Promise.all([
-        fetchHypervisorInfo(nodeId).catch(() => null),
+        withHypervisor ? fetchHypervisorInfo(nodeId).catch(() => null) : Promise.resolve(null),
         fetchNodeVMs(nodeId).catch(() => []),
       ]);
 
@@ -31,16 +43,20 @@ export function useVirtualMachines(nodeId: string) {
 
   useEffect(() => {
     fetchAll(true);
-
-    // Poll every 8 seconds if there are VMs provisioning
-    pollingRef.current = setInterval(() => {
-      fetchAll(false);
-    }, 8000);
-
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
   }, [fetchAll]);
+
+  // Poll only while a VM is changing state; a stable list does not change by itself.
+  const changing = vms.some((v) => TRANSITIONAL.has(v.status));
+  const eventsConnected = useEventsConnected();
+  useVisibleInterval(() => fetchAll(false), changing ? (eventsConnected ? VM_POLL_WITH_EVENTS_MS : VM_POLL_MS) : null);
+  useAppEvents((e) => {
+    const relevant =
+      e.type === "resync" ||
+      (e.type === "job.updated" && e.node_id === nodeId) ||
+      // A guest VM enrolling is a new node connecting.
+      (e.type === "node.status" && changing);
+    if (relevant) fetchAll(false);
+  });
 
   const handleCreate = useCallback(
     async (payload: CreateVMRequest) => {
@@ -59,17 +75,8 @@ export function useVirtualMachines(nodeId: string) {
       if (action === "destroy") {
         setVms((prev) => prev.filter((v) => v.id !== vmId));
       } else {
-        setVms((prev) =>
-          prev.map((v) => {
-            if (v.id === vmId) {
-              return {
-                ...v,
-                status: action === "start" ? "running" : action === "stop" ? "stopped" : v.status,
-              };
-            }
-            return v;
-          })
-        );
+        // The API sets starting/stopping and the host's result sets the final status: reload it.
+        await fetchAll(false);
       }
       setTimeout(() => fetchAll(false), 2000);
     },
@@ -90,7 +97,7 @@ export function useVirtualMachines(nodeId: string) {
     vms,
     isLoading,
     error,
-    refresh: () => fetchAll(false),
+    refresh: () => fetchAll(false, true),
     createVM: handleCreate,
     actionVM: handleAction,
     deleteVM: handleDelete,

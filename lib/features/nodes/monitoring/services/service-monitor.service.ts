@@ -4,8 +4,18 @@ import {
   fetchUpdateServiceMonitor,
   fetchDeleteServiceMonitor,
   fetchUptimeHistory,
+  fetchEventHistory,
+  fetchCheckServiceMonitorNow,
+  fetchMonitorStats,
+  fetchMonitorIncidents,
+  fetchAutoHealEvents,
 } from "../fetch/service-monitors.client";
+import type { MetricRange } from "@/lib/features/nodes/types";
 import type {
+  AutoHealEvent,
+  MonitorIncident,
+  MonitorStats,
+  ServiceHealthEvent,
   ServiceMonitor,
   UptimePoint,
   UpsertServiceMonitorPayload,
@@ -50,6 +60,42 @@ export const ServiceMonitorService = {
       const err = await res.json().catch(() => ({}));
       throw new Error((err as { error?: string }).error ?? "Failed to delete monitor");
     }
+  },
+
+  async getEventHistory(nodeId: string, monitorId: string, limit = 20): Promise<ServiceHealthEvent[]> {
+    const res = await fetchEventHistory(nodeId, monitorId, limit);
+    if (!res.ok) throw new Error("Failed to fetch check history");
+    const data: ServiceHealthEvent[] = await res.json();
+    return data ?? [];
+  },
+
+  /** Asks the agent to run the check now. Throws with the API's reason (paused, node offline). */
+  async checkNow(nodeId: string, monitorId: string): Promise<void> {
+    const res = await fetchCheckServiceMonitorNow(nodeId, monitorId);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { error?: string }).error ?? "Failed to run the check");
+    }
+  },
+
+  async getStats(nodeId: string, monitorId: string, range: MetricRange): Promise<MonitorStats> {
+    const res = await fetchMonitorStats(nodeId, monitorId, range);
+    if (!res.ok) throw new Error("Failed to fetch monitor stats");
+    return res.json();
+  },
+
+  async getIncidents(nodeId: string, monitorId: string, range: MetricRange): Promise<MonitorIncident[]> {
+    const res = await fetchMonitorIncidents(nodeId, monitorId, range);
+    if (!res.ok) throw new Error("Failed to fetch incidents");
+    const data: MonitorIncident[] = await res.json();
+    return data ?? [];
+  },
+
+  async getAutoHealEvents(nodeId: string, monitorId: string, range: MetricRange): Promise<AutoHealEvent[]> {
+    const res = await fetchAutoHealEvents(nodeId, monitorId, range);
+    if (!res.ok) throw new Error("Failed to fetch auto-heal history");
+    const data: AutoHealEvent[] = await res.json();
+    return data ?? [];
   },
 
   async getUptimeHistory(nodeId: string, monitorId: string): Promise<UptimePoint[]> {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessTokenFromCookie } from "@/lib/cookies";
 import { removeClusterNodeBackend } from "@/lib/features/clusters/fetch/cluster.server";
+import { backendErrorText } from "@/lib/api/backend-response";
 
 export async function DELETE(
   _req: Request,
@@ -12,7 +13,7 @@ export async function DELETE(
 
   const res = await removeClusterNodeBackend(id, nodeId, accessToken);
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = await backendErrorText(res, "");
     return NextResponse.json({ error: text || "Failed to remove node" }, { status: res.status });
   }
   return new Response(null, { status: 204 });
