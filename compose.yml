@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/mazapanuwu13/autohost-cloud-lite:latest
+    image: ghcr.io/arturo-enriquez-v/autohost-cloud-lite:latest
     container_name: autohost-cloud-lite
     ports:
       - "3000:3000"

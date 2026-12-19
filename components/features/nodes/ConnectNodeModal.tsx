@@ -71,13 +71,13 @@ export function ConnectNodeModal({
 
   const token = tokenData?.token || "GENERATING_TOKEN..."
 
-  const installCommand = `curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-cli/main/scripts/install.sh | bash`
+  const installCommand = `curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-cli/main/scripts/install.sh | bash`
 
   const linkCommand = `autohost enroll link --api ${apiUrl} --token ${token}${
     nodeName.trim() ? ` --name ${nodeName.trim()}` : ""
   }`
 
-  const oneLinerCommand = `curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-cli/main/scripts/install.sh | bash && autohost enroll link --api ${apiUrl} --token ${token}${
+  const oneLinerCommand = `curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-cli/main/scripts/install.sh | bash && autohost enroll link --api ${apiUrl} --token ${token}${
     nodeName.trim() ? ` --name ${nodeName.trim()}` : ""
   }`
 
