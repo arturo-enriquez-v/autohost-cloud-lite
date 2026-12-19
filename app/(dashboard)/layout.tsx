@@ -7,6 +7,7 @@ import { NodesProvider } from "@/lib/context/nodes-context"
 import { EventsProvider } from "@/lib/context/events-context"
 import { NotificationsProvider } from "@/lib/context/notifications-context"
 import { CurrentUserProvider } from "@/lib/context/current-user-context"
+import { FeaturesProvider } from "@/lib/context/features-context"
 import { useTokenRefresh } from "@/lib/hooks/useTokenRefresh"
 import { AssistantPanel } from "@/components/features/assistant/AssistantPanel"
 import { AssistantUIProvider } from "@/lib/context/assistant-context"
@@ -23,6 +24,7 @@ export default function DashboardLayout({
 
   return (
     <CurrentUserProvider>
+    <FeaturesProvider>
     <EventsProvider>
     <ProjectProvider>
       <NodesProvider>
@@ -58,6 +60,7 @@ export default function DashboardLayout({
       </NodesProvider>
     </ProjectProvider>
     </EventsProvider>
+    </FeaturesProvider>
     </CurrentUserProvider>
   )
 }

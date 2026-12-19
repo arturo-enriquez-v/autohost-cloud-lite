@@ -17,16 +17,18 @@ const IDLE_POLL_MS = 120000;
 
 /**
  * The user's database replication groups with their primary, replica or an access point on `nodeId` (all
- * of them without it), kept up to date with `db_replication.updated` events and polling.
+ * of them without it), kept up to date with `db_replication.updated` events and polling. Nothing is
+ * loaded while `enabled` is false (the server does not offer clusters).
  */
-export function useReplicationGroups(nodeId?: string) {
+export function useReplicationGroups(nodeId?: string, enabled = true) {
   const [groups, setGroups] = useState<ReplicationGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
-    () =>
-      DBReplicationService.list().then(
+    async () => {
+      if (!enabled) return;
+      await DBReplicationService.list().then(
         (all) => {
           setGroups(nodeId ? all.filter((g) => groupTouchesNode(g, nodeId)) : all);
           setError(null);
@@ -36,8 +38,9 @@ export function useReplicationGroups(nodeId?: string) {
           setError(err instanceof Error ? err.message : "Could not load the database replicas");
           setLoading(false);
         }
-      ),
-    [nodeId]
+      );
+    },
+    [nodeId, enabled]
   );
   const refresh = useCallback(async () => {
     await load();
@@ -49,11 +52,14 @@ export function useReplicationGroups(nodeId?: string) {
 
   const busy = groups.some(isGroupBusy);
   const eventsConnected = useEventsConnected();
-  useVisibleInterval(refresh, busy ? (eventsConnected ? POLL_WITH_EVENTS_MS : BUSY_POLL_MS) : IDLE_POLL_MS);
+  useVisibleInterval(
+    refresh,
+    !enabled ? null : busy ? (eventsConnected ? POLL_WITH_EVENTS_MS : BUSY_POLL_MS) : IDLE_POLL_MS
+  );
   useAppEvents((e) => {
     if (e.type === "db_replication.updated" && (!nodeId || e.node_id === nodeId)) void refresh();
     if (e.type === "resync") void refresh();
   });
 
-  return { groups, loading, error, refresh };
+  return enabled ? { groups, loading, error, refresh } : { groups: [], loading: false, error: null, refresh };
 }

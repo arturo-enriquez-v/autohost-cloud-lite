@@ -14,6 +14,7 @@ import { MigrateAppModal } from "@/components/features/nodes/MigrateAppModal"
 import { UninstallAppModal } from "@/components/features/nodes/UninstallAppModal"
 import { isPostgresImage, replicationContainers } from "@/lib/features/db-replication/interfaces/group"
 import { useReplicationGroups } from "@/lib/features/db-replication/hooks/useReplicationGroups"
+import { useExperimental } from "@/lib/context/features-context"
 import { useContainersLive } from "@/lib/features/nodes/containers/hooks/useContainersLive"
 import { useNodesContext } from "@/lib/context/nodes-context"
 import { usePermissions } from "@/lib/features/users/hooks/usePermissions"
@@ -54,7 +55,8 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
     .filter((c) => c.state === "running" && isPostgresImage(c.image))
     .map((c) => c.name)
   // Containers that replication depends on are marked, and stopping or removing them warns what it breaks.
-  const { groups: replicationGroups } = useReplicationGroups(nodeId)
+  const clusters = useExperimental("clusters")
+  const { groups: replicationGroups } = useReplicationGroups(nodeId, clusters.enabled)
   const nodeLabel = (id: string) => {
     const n = allNodes.find((x) => x.id === id)
     return n?.hostname || n?.name || id.slice(0, 8)
@@ -90,6 +92,7 @@ export function ContainersPanel({ nodeId }: ContainersPanelProps) {
   }
 
   const canReplicate =
+    clusters.enabled &&
     canNode(nodeId, PERMS.TERMINAL_EXEC) && allNodes.some((n) => n.id !== nodeId && canNode(n.id, PERMS.TERMINAL_EXEC))
   const loadApps = useCallback(() => {
     MarketplaceService.getAppsByNode(nodeId)
