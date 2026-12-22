@@ -13,10 +13,11 @@ import { useNodePermissions } from "@/lib/features/users/hooks/usePermissions"
 import { PERMS } from "@/lib/features/users/permissions"
 import { CaddySection } from "@/components/features/nodes/CaddySection"
 import { NodePublicRoutesCard } from "@/components/features/nodes/NodePublicRoutesCard"
+import { NodeCloudflareTunnelCard } from "@/components/features/nodes/NodeCloudflareTunnelCard"
 
 /**
- * What this node exposes: its own Caddy routes and the tunnel routes that point to it. The tunnels are
- * configured globally in Networking → Proxy.
+ * What this node exposes: its own Caddy routes, its own Cloudflare Tunnel (with the user's Cloudflare
+ * account), and the routes of the server-wide tunnels that point to it (Networking → Proxy).
  */
 export default function NodeProxyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: nodeId } = use(params)
@@ -54,6 +55,7 @@ export default function NodeProxyPage({ params }: { params: Promise<{ id: string
       ) : (
         <>
           <CaddySection nodeId={nodeId} />
+          <NodeCloudflareTunnelCard key={nodeId} nodeId={nodeId} />
           <NodePublicRoutesCard nodeId={nodeId} />
         </>
       )}

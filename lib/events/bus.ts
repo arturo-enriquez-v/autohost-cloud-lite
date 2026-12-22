@@ -59,6 +59,12 @@ export type DBReplicationUpdatedEvent = {
   data: { group_id: string; status: string; step: string };
 };
 
+/** The node reported the status of its Cloudflare Tunnel. Only for users with network:read on the node. */
+export type NodeTunnelUpdatedEvent = {
+  type: "node_tunnel.updated";
+  node_id: string;
+};
+
 /**
  * `resync` is sent by the page itself when the stream (re)connects: events may have been missed, so
  * listeners should reload their data once.
@@ -72,6 +78,7 @@ export type AppEvent =
   | AlertCreatedEvent
   | AppMigrationUpdatedEvent
   | DBReplicationUpdatedEvent
+  | NodeTunnelUpdatedEvent
   | ResyncEvent;
 
 type Listener = (event: AppEvent) => void;

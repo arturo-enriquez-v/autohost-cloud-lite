@@ -20,6 +20,7 @@ const EVENT_TYPES = [
   "alert.created",
   "app_migration.updated",
   "db_replication.updated",
+  "node_tunnel.updated",
 ] as const;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
