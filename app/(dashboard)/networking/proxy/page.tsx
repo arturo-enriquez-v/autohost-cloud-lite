@@ -13,6 +13,7 @@ import { PERMS } from "@/lib/features/users/permissions"
 import { CloudflareTunnelCard } from "@/components/features/nodes/CloudflareTunnelCard"
 import { TailscaleFunnelCard } from "@/components/features/nodes/TailscaleFunnelCard"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { useServerCloudflareTunnel } from "@/lib/context/features-context"
 
 export default function ProxyPage() {
   return (
@@ -23,14 +24,16 @@ export default function ProxyPage() {
 }
 
 /**
- * Cloudflare Tunnel and Tailscale Funnel are global (one per installation, with routes to any node).
- * Each node's Caddy routes live in the node's own Proxy page. `?node=<id>` preselects the target node.
+ * Tailscale Funnel and, when the server runs one, its Cloudflare Tunnel are global (one per installation,
+ * with routes to any node). Each node's Caddy routes and own Cloudflare Tunnel live in the node's Proxy
+ * page. `?node=<id>` preselects the target node.
  */
 function ProxyView() {
   const searchParams = useSearchParams()
   const { allNodes, isLoading: nodesLoading } = useNodes()
   const { canNode, isLoading: permsLoading } = usePermissions()
-  const loading = nodesLoading || permsLoading
+  const { enabled: serverTunnel, loading: featuresLoading } = useServerCloudflareTunnel()
+  const loading = nodesLoading || permsLoading || featuresLoading
 
   const readableNodes = useMemo(
     () => allNodes.filter((n) => canNode(n.id, PERMS.NETWORK_READ)),
@@ -54,7 +57,11 @@ function ProxyView() {
       <PageHeader
         icon={Globe}
         title="Proxy"
-        description="Expose services on any node with Cloudflare Tunnel and Tailscale Funnel. Each node's Caddy routes are in its own Proxy page."
+        description={
+          serverTunnel
+            ? "Expose services on any node with Cloudflare Tunnel and Tailscale Funnel. Each node's Caddy routes are in its own Proxy page."
+            : "Expose services on any node with Tailscale Funnel. Each node's Caddy routes and Cloudflare Tunnel are in its own Proxy page."
+        }
       />
 
       {!loading && readableNodes.length === 0 ? (
@@ -69,7 +76,7 @@ function ProxyView() {
         </Card>
       ) : defaultNodeId ? (
         <>
-          <CloudflareTunnelCard defaultNodeId={defaultNodeId} />
+          {serverTunnel && <CloudflareTunnelCard defaultNodeId={defaultNodeId} />}
           <TailscaleFunnelCard defaultNodeId={defaultNodeId} />
         </>
       ) : (

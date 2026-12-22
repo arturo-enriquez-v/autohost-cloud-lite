@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { fetchWithAuth } from "@/lib/api/fetch-client"
 import type { CloudflareTunnelStatus } from "@/components/features/nodes/CloudflareTunnelCard"
 import type { TailscaleFunnelRoute } from "@/components/features/nodes/TailscaleFunnelCard"
+import { useServerCloudflareTunnel } from "@/lib/context/features-context"
 
 interface PublicRoute {
   kind: "cloudflare" | "funnel"
@@ -29,16 +30,18 @@ async function loadJSON<T>(path: string): Promise<T | null> {
 }
 
 /**
- * Read-only list of the Cloudflare Tunnel and Tailscale Funnel routes that point to one node. The tunnels
- * themselves are global and are managed in Networking → Proxy.
+ * Read-only list of the routes of the server-wide tunnels (the server's Cloudflare Tunnel, when it runs one,
+ * and Tailscale Funnel) that point to one node. Those tunnels are managed in Networking → Proxy.
  */
 export function NodePublicRoutesCard({ nodeId }: { nodeId: string }) {
   const [routes, setRoutes] = useState<PublicRoute[]>([])
   const [loading, setLoading] = useState(true)
+  const { enabled: serverTunnel, loading: featuresLoading } = useServerCloudflareTunnel()
 
   const load = useCallback(async () => {
+    if (featuresLoading) return
     const [cf, funnel] = await Promise.all([
-      loadJSON<CloudflareTunnelStatus>("/api/cloudflare-tunnel"),
+      serverTunnel ? loadJSON<CloudflareTunnelStatus>("/api/cloudflare-tunnel") : Promise.resolve(null),
       loadJSON<{ routes?: TailscaleFunnelRoute[] }>("/api/tailscale-funnel"),
     ])
     const next: PublicRoute[] = [
@@ -61,7 +64,7 @@ export function NodePublicRoutesCard({ nodeId }: { nodeId: string }) {
     ]
     setRoutes(next)
     setLoading(false)
-  }, [nodeId])
+  }, [nodeId, serverTunnel, featuresLoading])
 
   useEffect(() => {
     load()
@@ -71,9 +74,10 @@ export function NodePublicRoutesCard({ nodeId }: { nodeId: string }) {
     <Card className="border-border bg-card">
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
-          <CardTitle className="text-base">Public routes to this node</CardTitle>
+          <CardTitle className="text-base">Server-wide routes to this node</CardTitle>
           <CardDescription className="text-xs">
-            Cloudflare Tunnel and Tailscale Funnel routes that reach services on this node.
+            {serverTunnel ? "Routes of the server's Cloudflare Tunnel and of Tailscale Funnel" : "Tailscale Funnel routes"}{" "}
+            that reach services on this node.
           </CardDescription>
         </div>
         <Button asChild variant="outline" size="sm" className="gap-1.5 shrink-0">

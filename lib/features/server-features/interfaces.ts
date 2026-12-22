@@ -8,4 +8,6 @@ export type ExperimentalFeature = "clusters";
 export interface ServerFeatures {
   /** Every experimental feature and whether the operator enabled it with EXPERIMENTAL_FEATURES. */
   experimental: Partial<Record<ExperimentalFeature, boolean>>;
+  /** Whether the API runs its own Cloudflare Tunnel (CLOUDFLARE_SERVER_TUNNEL_ENABLED). */
+  server_cloudflare_tunnel?: boolean;
 }

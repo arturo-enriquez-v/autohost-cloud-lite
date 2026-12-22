@@ -33,6 +33,12 @@ export function FeaturesProvider({ children }: { children: ReactNode }) {
   return <FeaturesContext.Provider value={value}>{children}</FeaturesContext.Provider>;
 }
 
+/** Whether the API runs its own Cloudflare Tunnel; false while it is not known yet. */
+export function useServerCloudflareTunnel(): { enabled: boolean; loading: boolean } {
+  const { features, loading } = useContext(FeaturesContext);
+  return { enabled: features?.server_cloudflare_tunnel === true, loading };
+}
+
 /** Whether the server offers an experimental feature; false while it is not known yet. */
 export function useExperimental(key: ExperimentalFeature): { enabled: boolean; loading: boolean } {
   const { features, loading } = useContext(FeaturesContext);

@@ -11,6 +11,6 @@ export const ServerFeaturesService = {
     if (res.status === 404) return { experimental: {} };
     if (!res.ok) throw new Error("Could not load the server's features");
     const data = (await res.json()) as Partial<ServerFeatures>;
-    return { experimental: data.experimental ?? {} };
+    return { experimental: data.experimental ?? {}, server_cloudflare_tunnel: data.server_cloudflare_tunnel === true };
   },
 };
