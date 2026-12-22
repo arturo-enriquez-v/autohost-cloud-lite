@@ -23,17 +23,17 @@ export async function GET(req: Request) {
 
   // User denied access or error from Google
   if (errorParam || !code) {
-    return NextResponse.redirect(new URL("/login?error=google_denied", process.env.APP_URL ?? url.origin));
+    return NextResponse.redirect(new URL("/login?error=google_denied", process.env.APP_URL || url.origin));
   }
 
   // CSRF: verify state matches cookie
   const cookieStore = await cookies();
   const savedState = cookieStore.get("oauth_state")?.value;
   if (!state || state !== savedState) {
-    return NextResponse.redirect(new URL("/login?error=invalid_state", process.env.APP_URL ?? url.origin));
+    return NextResponse.redirect(new URL("/login?error=invalid_state", process.env.APP_URL || url.origin));
   }
 
-  const appUrl = process.env.APP_URL ?? url.origin;
+  const appUrl = process.env.APP_URL || url.origin;
   const redirectUri = `${appUrl}/api/auth/google/callback`;
 
   // Exchange authorization code for tokens with Google
@@ -51,7 +51,7 @@ export async function GET(req: Request) {
 
   const tokens = await tokenRes.json().catch(() => ({}));
   if (!tokens.id_token) {
-    return NextResponse.redirect(new URL("/login?error=google_failed", process.env.APP_URL ?? url.origin));
+    return NextResponse.redirect(new URL("/login?error=google_failed", process.env.APP_URL || url.origin));
   }
 
   // Send id_token to our Go backend for verification + user creation
@@ -63,12 +63,12 @@ export async function GET(req: Request) {
 
   const data = await backendRes.json().catch(() => ({}));
   if (!backendRes.ok || !data.access_token) {
-    return NextResponse.redirect(new URL("/login?error=google_failed", process.env.APP_URL ?? url.origin));
+    return NextResponse.redirect(new URL("/login?error=google_failed", process.env.APP_URL || url.origin));
   }
 
   // Set JWT cookies and go where the user was going (the dashboard by default)
   const next = safeNextPath(cookieStore.get(LOGIN_NEXT_COOKIE)?.value);
-  const response = NextResponse.redirect(new URL(next, process.env.APP_URL ?? url.origin));
+  const response = NextResponse.redirect(new URL(next, process.env.APP_URL || url.origin));
   response.cookies.delete(LOGIN_NEXT_COOKIE);
   response.cookies.set(ACCESS_COOKIE, data.access_token, ACCESS_COOKIE_OPTIONS);
   response.cookies.set(REFRESH_COOKIE, data.refresh_token, REFRESH_COOKIE_OPTIONS);
